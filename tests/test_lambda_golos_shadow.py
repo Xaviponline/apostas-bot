@@ -65,9 +65,9 @@ class LambdaGolosShadowTests(unittest.TestCase):
         guardar(self.path, [a, b])
         guardar(self.res, [final(a, 2, 0), final(b, 3, 1)])
         old = self.path.read_bytes(), self.res.read_bytes()
-        with patch("requests.sessions.Session.get", side_effect=AssertionError("HTTP proibido")), \\
-                patch("lambda_golos_shadow.Path.write_text", side_effect=AssertionError("Escrita proibida")):
-            msg = relatorio_lambda_golos(self.path)
+        with patch("requests.sessions.Session.get", side_effect=AssertionError("HTTP proibido")):
+            with patch("lambda_golos_shadow.Path.write_text", side_effect=AssertionError("Escrita proibida")):
+                msg = relatorio_lambda_golos(self.path)
         self.assertEqual(old, (self.path.read_bytes(), self.res.read_bytes()))
         self.assertIn("pré-jogo válidas: 2 | finais ESPN exatos: 2 | sem final: 0", msg)
         self.assertIn("Under 2.5 Golos: n=2 | previsto V1.2", msg)
@@ -77,7 +77,7 @@ class LambdaGolosShadowTests(unittest.TestCase):
             linha = next(x for x in msg.splitlines() if x.startswith(f"• {mercado}:"))
             self.assertIn("real 50,0%", linha)
         self.assertIn("NÃO foram picks de golos pré-registadas", msg)
-        self.assertIn("Sem apostas/odds", msg) if "Sem apostas/odds" in msg else self.assertIn("Sem odds nem ROI", msg)
+        self.assertIn("Sem odds nem ROI", msg)
 
     def test_corte_tardias_duplicados_conflitos_e_finais_nao_autenticados(self):
         antigo = snapshot(10, day=27)
