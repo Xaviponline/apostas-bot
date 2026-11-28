@@ -2318,6 +2318,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/lambda_golos":
+            if not owner_admin:
+                return
+            try:
+                from lambda_golos_shadow import relatorio_lambda_golos
+                caminho = Path(self.previsoes.path).with_name("lambda_prospectivo_shadow.jsonl")
+                resposta = relatorio_lambda_golos(caminho, self.previsoes)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError):
+                resposta = (
+                    "⚠️ Auditoria Lambda Golos SHADOW indisponível. "
+                    "Sem alterações à V1.2, V1.3, odds, ROI ou CLV."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_validacao":
             if not owner_admin:
                 return
