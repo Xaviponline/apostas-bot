@@ -103,7 +103,8 @@ class LambdaGolosShadowTests(unittest.TestCase):
 
     def test_poisson_inconsistente_nao_gera_mercados(self):
         s = snapshot(20)
-        s["original_1x2"]["Vitória Casa"] = .1
+        s["original_1x2"]["Vitória Casa"] -= .1
+        s["original_1x2"]["Empate"] += .1  # preserva soma 1, mas diverge do Poisson
         guardar(self.path, [s])
         guardar(self.res, [final(s)])
         msg = relatorio_lambda_golos(self.path)
