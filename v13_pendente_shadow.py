@@ -3,9 +3,9 @@
 A opção 'verificar' consulta só a ESPN pública (máx. 2 competições/datas),
 mas NUNCA altera snapshots, resultados, odds, CLV, coorte ou regras do gate.
 """
-from datetime import datetime, timezone
+from datetime import datetime
 from math import isfinite
-from pathlib import Path
+import requests
 import re
 from zoneinfo import ZoneInfo
 
@@ -105,7 +105,7 @@ def _verificar_espn(info, sessao):
         return (linha + f"\n✅ Placar regulamentar ESPN: {placar} | {equipas}"
                 "\n⚠️ ID e kickoff coincidem; conferir também os clubes. "
                 "Consulta informativa, NÃO é liquidação oficial.")
-    except (OSError, RuntimeError, TypeError, ValueError, KeyError, OverflowError) as exc:
+    except (requests.RequestException, OSError, RuntimeError, TypeError, ValueError, KeyError, OverflowError) as exc:
         return f"⚠️ Consulta ESPN indisponível ({type(exc).__name__}); sem alterações."
 
 
@@ -159,7 +159,6 @@ def relatorio_v13_pendente(previsoes, argumento="", sessao=None):
                 linhas.append("⚠️ Falta liga/data/ID seguro para verificação ESPN.")
                 continue
             if sessao is None:
-                import requests
                 sessao = requests.Session()
             consultar += 1
             linhas.append(_verificar_espn(info, sessao))
