@@ -2576,6 +2576,23 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/v13_pendente":
+            if not owner_admin:
+                return
+            try:
+                from v13_pendente_shadow import relatorio_v13_pendente
+                resposta = relatorio_v13_pendente(
+                    self.previsoes, argumentos, sessao=self.session
+                )
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError, requests.RequestException):
+                resposta = (
+                    "⚠️ Diagnóstico da entrada pendente indisponível. "
+                    "V1.2, V1.3, snapshots, resultados e CLV intactos."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/v13_comercial":
             if not owner_admin:
                 return
