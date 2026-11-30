@@ -80,7 +80,8 @@ AJUDA = '''🤖 BOT DE APOSTAS — PREMIUM BETA
 /v14_alertas [coorte|futuros|399] — Discrepâncias de probabilidades/odds (admin; SHADOW sem API)
 /v14_favoritismo [coorte|631] — PPG contra golos esperados na V1.3 (admin; SHADOW sem API)
 /lambda_cobertura — Auditar resultados independentes Lambda sem novas APIs (admin; SHADOW)
-/lambda_golos_nb — Comparar Poisson vs NB2 de golos em novas capturas de 01/12 (admin; SHADOW, sem APIs)
+/lambda_golos_nb — Comparar Poisson vs NB2 de golos em capturas desde 30/11 às 09:00 (admin; SHADOW)
+/lambda_backtest — Comparar Poisson/NB2 e λ×1,10 em históricos pré-corte (admin; exploratório, sem APIs)
 /lambda_recuperar [N] — Pré-visualizar recuperação; executar N usa até seis consultas públicas ESPN (admin; SHADOW)
 /add_aposta "Jogo" "Mercado" ODD VALOR — Registar uma aposta já feita
 /resultados — Histórico e contas
