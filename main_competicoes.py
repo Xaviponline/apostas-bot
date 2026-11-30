@@ -2318,6 +2318,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/lambda_regressao":
+            if not owner_admin:
+                return
+            try:
+                from lambda_regressao_shadow import relatorio_lambda_regressao
+                caminho = Path(self.previsoes.path).with_name("lambda_prospectivo_shadow.jsonl")
+                resposta = relatorio_lambda_regressao(caminho)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError):
+                resposta = (
+                    "⚠️ Diagnóstico regressão lambda indisponível. "
+                    "Sem alterações a modelos, odds, ROI ou CLV."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_segmentos":
             if not owner_admin:
                 return
