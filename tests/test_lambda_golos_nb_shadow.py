@@ -105,6 +105,12 @@ class GoloNBShadowTests(unittest.TestCase):
         c = copy.deepcopy(a)
         c["comparador_golos_v1"]["versao"] = "posthoc"
         self.assertIsNone(_verificar_congelado(c))
+        c = copy.deepcopy(a)
+        c["original_1x2"]["Vitória Casa"] += 0.02
+        self.assertIsNone(_verificar_congelado(c))
+        c = copy.deepcopy(a)
+        c["comparador_golos_v1"]["lambda_total"] = float("nan")
+        self.assertIsNone(_verificar_congelado(c))
 
     def test_futuro_sem_finais_e_sem_io_externo(self):
         a, _ = exemplo()
