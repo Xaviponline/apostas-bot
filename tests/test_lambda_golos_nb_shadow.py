@@ -137,9 +137,9 @@ class GoloNBShadowTests(unittest.TestCase):
         self.assertIn("RECOLHA", texto)
         self.assertIn("Sem odds nem ROI", texto)
 
-    def test_corte_2026_12_01_e_snapshot_tem_de_ser_pregame(self):
+    def test_corte_2026_11_30_09h_e_snapshot_tem_de_ser_pregame(self):
         bom, fb = exemplo(1)
-        anterior, fa = exemplo(2, capture="2026-11-30T16:00:00+00:00")
+        anterior, fa = exemplo(2, capture="2026-11-30T08:59:00+00:00")
         late, fl = exemplo(3, capture="2026-12-01T23:59:00+00:00")
         sem_candidato, fs = exemplo(4)
         del sem_candidato["comparador_golos_v1"]
@@ -150,6 +150,18 @@ class GoloNBShadowTests(unittest.TestCase):
         self.assertIn("duplicado:1", texto)
         self.assertIn("captura_tardia:1", texto)
         self.assertIn("sem_candidato_original_valido:1", texto)
+
+    def test_inicio_dia_30_novembro_apos_9am_e_valido(self):
+        p, final = exemplo()
+        inicio = datetime(2026, 11, 30, 18, tzinfo=timezone.utc)
+        p["jogo"]["timestamp"] = inicio.timestamp()
+        final["jogo"]["timestamp"] = inicio.timestamp()
+        p["capturado_em_utc"] = "2026-11-30T09:05:00+00:00"
+        salvar(self.path, [p])
+        salvar(self.res, [final])
+        report = relatorio_lambda_golos_nb(self.path)
+        self.assertIn("com final ESPN exato: 1", report)
+        self.assertIn("Início emendado: 30/11/2026 09:00", report)
 
     def test_conflitos_espn_excluidos_sem_aceitar_primeiro(self):
         a, f = exemplo()
