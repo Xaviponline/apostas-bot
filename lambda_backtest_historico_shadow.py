@@ -128,6 +128,9 @@ def _amostra_historica(caminho):
                 "liga": str(reg["liga_codigo"]), "lambda": mu,
                 "lc": lc, "lf": lf, "gc": gc, "gf": gf, "golos": gc+gf,
                 "base_liga": bh+ba if bh is not None and ba is not None else None,
+                # Baselines independentes casa/fora já guardados ANTES do jogo.
+                # Apenas expor ao diagnóstico retrospetivo; sem recalcular históricos.
+                "base_casa": bh, "base_fora": ba,
                 "p": candidatos, "y": y, "brier": briers,
                 "delta": briers["nb2_025"][PRIMARIO] - briers["poisson"][PRIMARIO],
             })
