@@ -53,6 +53,21 @@ def criar_registo(analise):
     except (ValueError, TypeError, KeyError, OverflowError, ArithmeticError):
         # Best-effort: falhas experimentais não bloqueiam snapshots existentes.
         logging.warning("LAMBDA_GOLOS_NB | candidato indisponível, base intacta")
+    # Experiência REGRESSÃO GOLOS isolada: congelar SOMENTE capturas novas
+    # E kickoffs desde 01/12/2026 00:00 Portugal. NUNCA reescrever snapshots.
+    # O 50/50 é diferente do comparador 60/40 já existente para 1X2.
+    try:
+        from lambda_regressao_futuro_shadow import INICIO as INICIO_5050, congelar_regressao
+        captura = datetime.fromisoformat(registo["capturado_em_utc"])
+        ts_jogo = jogo.get("timestamp")
+        if (type(ts_jogo) in (float, int)
+                and captura >= INICIO_5050
+                and datetime.fromtimestamp(ts_jogo, timezone.utc) >= INICIO_5050):
+            comparador = congelar_regressao(lc, lf, bc, bf, atual)
+            if comparador is not None:
+                registo["comparador_regressao_golos_v1"] = comparador
+    except (ValueError, TypeError, KeyError, OverflowError, ArithmeticError):
+        logging.warning("LAMBDA_REGRESSAO_5050 | candidato indisponível, base intacta")
     return registo
 
 
