@@ -160,7 +160,6 @@ def relatorio_lambda_regressao(caminho_snapshots):
             f" | ΔBrier 75/25 {b_a-b_orig:+.4f} / 50/50 {b_b-b_orig:+.4f}"
         )
     if dias>=5 and n>=80:
-        base_delta=[j["delta"] for j in pares]
         ci_dia, nd = _intervalo_clusters(pares,lambda j:j["dia"])
         ci_grupo, ng = _intervalo_clusters(pares,lambda j:(j["dia"],j["liga"]))
         if ci_dia and ci_grupo:
@@ -182,7 +181,7 @@ def relatorio_lambda_regressao(caminho_snapshots):
             leave.append((dia,len(pares)-len(subconjunto),b75_ex-b0_ex))
         if leave:
             saida.append(
-                f"📆 Sem um dia (7 dias não fazem holdout robusto):"
+                f"📆 Exclusão individual de dias (não é holdout robusto):"
                 f" Δ mínimo {min(x[2] for x in leave):+.4f}"
                 f" / máximo {max(x[2] for x in leave):+.4f}"
             )
@@ -191,7 +190,7 @@ def relatorio_lambda_regressao(caminho_snapshots):
     saida.extend([
         "⚠️ 75/25 e 50/50 foram examinados nos mesmos resultados conhecidos.",
         "⚠️ Qualquer peso escolhido aqui precisa de capturas NOVAS antes do jogo.",
-        "⚠️ 7 dias não bastam para validar uma vantagem persistente.",
+        "⚠️ Uma janela de poucos dias não valida uma vantagem persistente.",
         "⚠️ Sem odds nem ROI; Brier não prova rentabilidade ou oportunidade real.",
         "🔒 V1.2/SEL1/V1.3, coorte, CLV e V1.4 NB2 prospetiva intactos.",
     ])
