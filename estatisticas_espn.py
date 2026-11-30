@@ -421,6 +421,15 @@ class EstatisticasESPN:
         qualidade_liga = min(1.0, len(partidas) / 35.0)
         qualidade = round(100 * (0.40 * qualidade_amostra + 0.35 * qualidade_local + 0.25 * qualidade_liga))
 
+        # Auditoria passiva: apenas números derivados dos históricos já recolhidos.
+        # Não altera lambdas, qualidade, mercados ou ranking.
+        from lambda_dados_qualidade_shadow import telemetria_analise
+        auditoria_dados = telemetria_analise(
+            casa_id, fora_id, partidas, partidas, partidas,
+            casa_usou_local=len(casa_home)>=3,
+            fora_usou_local=len(fora_away)>=3,
+        )
+
         return {
             "jogo": jogo,
             "liga_codigo": codigo,
@@ -443,4 +452,5 @@ class EstatisticasESPN:
             "media_modelo_casa_ga": casa_ga,
             "media_modelo_fora_gf": fora_gf,
             "media_modelo_fora_ga": fora_ga,
+            "auditoria_dados": auditoria_dados,
         }
