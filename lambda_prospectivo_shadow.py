@@ -43,6 +43,27 @@ def criar_registo(analise):
         "alternativa_1x2": {k: novo[k] for k in ("Vitória Casa","Empate","Vitória Fora")},
         "resultado": None,
     }
+    # Snapshot apenas de telemetria calculada ANTES do jogo; não serve para
+    # escolher apostas, alterar comparadores ou reescrever histórico.
+    auditoria_espn = analise.get("auditoria_dados")
+    if isinstance(auditoria_espn, dict) and auditoria_espn.get("versao") == 1:
+        campos_int = (
+            "qualidade", "amostra_casa", "amostra_fora", "amostra_casa_local",
+            "amostra_fora_local", "amostra_liga",
+        )
+        dados = {
+            k: analise[k] for k in campos_int
+            if type(analise.get(k)) is int and 0 <= analise[k] <= 10000
+        }
+        for k in ("ppg_casa", "ppg_fora"):
+            v = analise.get(k)
+            if type(v) in (int,float) and 0 <= v <= 3:
+                dados[k] = float(v)
+        if analise.get("forma_fonte") == "multicompeticao":
+            dados["forma_fonte"] = "multicompeticao"
+        # Auditoria ESPN de qualidade: números, não payloads externos nem IDs.
+        dados["espn"] = auditoria_espn
+        registo["auditoria_dados_v1"] = dados
     # Challenger GOLOS exclusivo de snapshots NOVOS. O original 1X2
     # e o comparador Lambda 60/40 permanecem idênticos.
     try:
