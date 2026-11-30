@@ -12,7 +12,7 @@ zero escrita na leitura, zero seleção de apostas/odds.
 """
 from collections import Counter
 from datetime import datetime
-from math import exp, isfinite
+from math import isfinite
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -98,10 +98,20 @@ def _verificar_congelado(snapshot):
         )
         if analise is None:
             return None
+        # A previsão original 1X2 também tem de corresponder aos lambdas
+        # congelados. Nunca aceitar entradas com probabilidades incompatíveis.
+        originais = snapshot.get("original_1x2")
+        if not isinstance(originais, dict):
+            return None
+        for mercado in ("Vitória Casa", "Empate", "Vitória Fora"):
+            p1 = _num(originais.get(mercado))
+            if p1 is None or abs(p1 - analise[mercado]) > 0.0001:
+                return None
         expected = congelar_comparador(
             snapshot["lambda_casa"], snapshot["lambda_fora"], analise
         )
-        if expected is None or abs(float(bloco["lambda_total"]) - expected["lambda_total"]) > 1e-9:
+        total = _num(bloco.get("lambda_total"))
+        if expected is None or total is None or abs(total - expected["lambda_total"]) > 1e-9:
             return None
         base, cand = bloco["poisson"], bloco["nb"]
         if not isinstance(base, dict) or not isinstance(cand, dict):
