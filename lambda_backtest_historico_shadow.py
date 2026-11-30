@@ -21,7 +21,6 @@ from lambda_robustez_shadow import _intervalo_clusters
 
 MIN_POR_LIGA = 8
 MAX_LIGAS = 8
-CANDIDATOS = ("poisson", "nb2_025", "poisson_l110", "nb2_l110")
 PRIMARIO = "Under 3.5 Golos"
 
 
@@ -218,7 +217,7 @@ def relatorio_lambda_backtest(caminho_snapshots):
     # Dispersão residual não é evidência causal: pode decorrer de mu errado.
     erro2 = sum((j["golos"]-j["lambda"])**2 for j in jogos)/n
     dispersao = sum(j["lambda"] for j in jogos)/n
-    linhas.append(f"🧩 Variância residual E[(golos−λ)²]: {erro2:.2f}"
+    linhas.append(f"🧩 Erro quadrático médio E[(golos−λ)²]: {erro2:.2f}"
                   f" | média λ {dispersao:.2f}; diferenças também podem ser viés do λ.")
 
     grupos = defaultdict(list)
