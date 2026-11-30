@@ -7,7 +7,7 @@ shrink conservador V1.2 de 0.80. Não ajusta parâmetros a resultados.
 
 São congeladas as duas probabilidades no momento da captura do snapshot
 Lambda v1. A avaliação usa apenas finais ESPN independentes, por identidade
-completa, capturados a partir de 01/12/2026 em Portugal. Zero HTTP,
+completa, capturados a partir de 30/11/2026 09:00 em Portugal. Zero HTTP,
 zero escrita na leitura, zero seleção de apostas/odds.
 """
 from collections import Counter
@@ -22,7 +22,7 @@ from lambda_resultados_shadow import identidade, ler
 from lambda_robustez_shadow import _intervalo_clusters
 
 PT = ZoneInfo("Europe/Lisbon")
-INICIO = datetime(2026, 12, 1, 0, 0, tzinfo=PT)
+INICIO = datetime(2026, 11, 30, 9, 0, tzinfo=PT)
 VERSAO = "NB2_TOTAL_ALPHA025_V1"
 ALPHA = 0.25
 SHRINK_V12 = 0.80
@@ -204,7 +204,8 @@ def relatorio_lambda_golos_nb(caminho_snapshots):
     linhas = [
         "🧪 V1.4 GOLOS — POISSON VS NB2 | SHADOW",
         "🔒 Challenger alpha=0,25 congelado pré-jogo. Zero APIs, escrita ou apostas.",
-        "🔐 Início fixo: 01/12/2026 00:00 (Portugal). Registos anteriores excluídos.",
+        "🔐 Início emendado: 30/11/2026 09:00 (Portugal). Registos anteriores excluídos.",
+        "ℹ️ Aditamento pré-resultados solicitado pelo OWNER antes das 09:00 de 30/11.",
         "🎯 Primário: Brier Under 3.5. Secundários: Under 2.5 / Over 2.5.",
         "⚠️ A hipótese da dispersão não foi demonstrada; α não será ajustado a estes jogos.",
     ]
