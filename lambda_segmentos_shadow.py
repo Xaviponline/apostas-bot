@@ -161,7 +161,7 @@ def relatorio_lambda_segmentos(caminho_snapshots):
         linhas.append("📆 Menos de 5 dias com finais; não avaliar sensibilidade por dia.")
 
     linhas.extend([
-        "⚠️ 249 jogos em poucos dias não equivalem a 249 experiências independentes.",
+        f"⚠️ {n} jogos em {dias} dias não são {n} experiências independentes.",
         "⚠️ Calibração aparente por liga/segmento pode ser ruído e viés de seleção.",
         "⚠️ Sem odds, ROI ou CLV: este diagnóstico não valida rentabilidade.",
         "🔒 Os 11+ jogos da experiência iniciada hoje ficam fora deste relatório.",
