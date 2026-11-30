@@ -83,6 +83,7 @@ AJUDA = '''🤖 BOT DE APOSTAS — PREMIUM BETA
 /lambda_golos_nb — Comparar Poisson vs NB2 de golos em capturas desde 30/11 às 09:00 (admin; SHADOW)
 /lambda_backtest — Comparar Poisson/NB2 e λ×1,10 em históricos pré-corte (admin; exploratório, sem APIs)
 /lambda_segmentos — Diagnóstico histórico por λ, desequilíbrio, liga e cauda 5+ golos (admin; SHADOW)
+/lambda_regressao — Backtest λ aproximados à média da liga (admin; SHADOW, sem APIs)
 /lambda_regressao — Testar retrospetivamente aproximação de λ à média da liga (admin; SHADOW)
 /lambda_recuperar [N] — Pré-visualizar recuperação; executar N usa até seis consultas públicas ESPN (admin; SHADOW)
 /add_aposta "Jogo" "Mercado" ODD VALOR — Registar uma aposta já feita
