@@ -449,6 +449,15 @@ class EstatisticasESPNResiliente(EstatisticasESPN):
             100 * (0.40 * qualidade_amostra + 0.35 * qualidade_local + 0.25 * qualidade_liga)
         )
 
+        # Auditoria passiva sobre forma global e baseline da competição.
+        # Não usa pedidos novos nem altera as previsões.
+        from lambda_dados_qualidade_shadow import telemetria_analise
+        auditoria_dados = telemetria_analise(
+            casa_id, fora_id, partidas_casa, partidas_fora, partidas,
+            casa_usou_local=len(casa_home)>=3,
+            fora_usou_local=len(fora_away)>=3,
+        )
+
         return {
             "jogo": jogo,
             "liga_codigo": codigo,
@@ -474,4 +483,5 @@ class EstatisticasESPNResiliente(EstatisticasESPN):
             "ppg_casa": self._ppg(casa_all[:6]),
             "ppg_fora": self._ppg(fora_all[:6]),
             "forma_fonte": "multicompeticao",
+            "auditoria_dados": auditoria_dados,
         }
