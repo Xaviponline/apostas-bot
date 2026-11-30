@@ -79,7 +79,7 @@ class V14Under35Tests(unittest.TestCase):
         self.assertIn("pares 0/1", rep)
         case = relatorio_v14_under35(r, "snapshot 1")
         self.assertIn("λ casa ? | fora ? | λ total ?", case)
-        self.assertIn("fonte não registada", case)
+        self.assertIn("Forma: não registada", case)
         self.assertEqual(r.dados, old)
 
     def test_detalhe_individual_so_pregame_e_placar_posjogo(self):
