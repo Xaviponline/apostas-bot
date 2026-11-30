@@ -2318,6 +2318,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/lambda_golos_nb":
+            if not owner_admin:
+                return
+            try:
+                from lambda_golos_nb_shadow import relatorio_lambda_golos_nb
+                caminho = Path(self.previsoes.path).with_name("lambda_prospectivo_shadow.jsonl")
+                resposta = relatorio_lambda_golos_nb(caminho)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError):
+                resposta = (
+                    "⚠️ Comparação V1.4 Poisson/NB2 indisponível. "
+                    "V1.2, V1.3, snapshots, odds, ROI e CLV intactos."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_golos":
             if not owner_admin:
                 return

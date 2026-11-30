@@ -31,7 +31,7 @@ def criar_registo(analise):
     if not isinstance(atual, dict) or any(k not in atual for k in ("Vitória Casa", "Empate", "Vitória Fora")):
         return None
     novo = EstatisticasESPN._probabilidades(.6*lc+.4*bc, .6*lf+.4*bf)
-    return {
+    registo = {
         "versao": 1,
         "capturado_em_utc": datetime.now(timezone.utc).isoformat(),
         "chave": str(analise.get("liga_codigo") or "") + "|" + _chave(jogo),
@@ -43,6 +43,17 @@ def criar_registo(analise):
         "alternativa_1x2": {k: novo[k] for k in ("Vitória Casa","Empate","Vitória Fora")},
         "resultado": None,
     }
+    # Challenger GOLOS exclusivo de snapshots NOVOS. O original 1X2
+    # e o comparador Lambda 60/40 permanecem idênticos.
+    try:
+        from lambda_golos_nb_shadow import congelar_comparador
+        comparador = congelar_comparador(lc, lf, atual)
+        if comparador is not None:
+            registo["comparador_golos_v1"] = comparador
+    except (ValueError, TypeError, KeyError, OverflowError, ArithmeticError):
+        # Best-effort: falhas experimentais não bloqueiam snapshots existentes.
+        logging.warning("LAMBDA_GOLOS_NB | candidato indisponível, base intacta")
+    return registo
 
 
 def guardar_registos(caminho, analises):
