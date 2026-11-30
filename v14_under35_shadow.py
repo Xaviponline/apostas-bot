@@ -261,16 +261,19 @@ def _individual(c):
 def relatorio_v14_under35(registo, argumento=""):
     """Resumo da coorte ou detalhe paginado/individual, sem efeitos externos."""
     arg = str(argumento or "").strip().lower() or "resumo"
+    individual = arg.startswith("snapshot ")
+    numero_txt = arg[len("snapshot "):].strip() if individual else arg
     if arg not in ("resumo", "1", "2") and not (
-        arg.isascii() and arg.isdecimal() and len(arg) <= 7 and int(arg) >= 1
+        numero_txt.isascii() and numero_txt.isdecimal()
+        and 1 <= len(numero_txt) <= 7 and int(numero_txt) >= 1
     ):
-        return "Formato: /v14_under35 [resumo|1|2|SNAPSHOT] — OWNER."
+        return "Formato: /v14_under35 [resumo|1|2|SNAPSHOT|snapshot N] — OWNER."
     m, casos = _extrair(registo)
     if arg == "resumo":
         return _resumo(m, casos)
-    if arg in ("1", "2"):
+    if not individual and arg in ("1", "2"):
         return _pagina(casos, int(arg))
-    numero = int(arg)
+    numero = int(numero_txt)
     encontrado = next((c for c in casos if c["idx"] == numero), None)
     if encontrado is None:
         return (f"⚪ Snapshot #{numero} não pertence ao Under 3.5 da coorte fixa V1.3."
