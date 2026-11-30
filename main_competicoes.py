@@ -2318,6 +2318,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/lambda_backtest":
+            if not owner_admin:
+                return
+            try:
+                from lambda_backtest_historico_shadow import relatorio_lambda_backtest
+                caminho = Path(self.previsoes.path).with_name("lambda_prospectivo_shadow.jsonl")
+                resposta = relatorio_lambda_backtest(caminho)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError):
+                resposta = (
+                    "⚠️ Backtest histórico V1.4 indisponível. "
+                    "Sem alterações a modelos, odds, ROI ou CLV."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_golos_nb":
             if not owner_admin:
                 return
