@@ -77,7 +77,7 @@ class V14Under35Tests(unittest.TestCase):
         self.assertIn("médias GF/GA+liga: 0/3", rep)
         self.assertIn("PPG ambos: 0/3", rep)
         self.assertIn("pares 0/1", rep)
-        case = relatorio_v14_under35(r, "1")
+        case = relatorio_v14_under35(r, "snapshot 1")
         self.assertIn("λ casa ? | fora ? | total ?", case)
         self.assertIn("fonte não registada", case)
         self.assertEqual(r.dados, old)
@@ -85,7 +85,7 @@ class V14Under35Tests(unittest.TestCase):
     def test_detalhe_individual_so_pregame_e_placar_posjogo(self):
         r = registo()
         old = copy.deepcopy(r.dados)
-        rep = relatorio_v14_under35(r, "1")
+        rep = relatorio_v14_under35(r, "snapshot 1")
         self.assertIn("SNAPSHOT ORIGINAL #1", rep)
         self.assertIn("golos finais 1-1", rep)
         self.assertIn("Prob. V1.2 gravada 68,0%", rep)
