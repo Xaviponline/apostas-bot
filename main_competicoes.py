@@ -2318,6 +2318,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/lambda_regressao_futura":
+            if not owner_admin:
+                return
+            try:
+                from lambda_regressao_futuro_shadow import relatorio_lambda_regressao_futura
+                caminho = Path(self.previsoes.path).with_name("lambda_prospectivo_shadow.jsonl")
+                resposta = relatorio_lambda_regressao_futura(caminho)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError):
+                resposta = (
+                    "⚠️ Validação futura Lambda 50/50 indisponível. "
+                    "O histórico, os modelos e as odds não foram alterados."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_regressao":
             if not owner_admin:
                 return
