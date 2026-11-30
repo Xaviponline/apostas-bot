@@ -2318,6 +2318,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/lambda_dados":
+            if not owner_admin:
+                return
+            try:
+                from lambda_auditoria_dados_shadow import relatorio_lambda_dados
+                caminho = Path(self.previsoes.path).with_name("lambda_prospectivo_shadow.jsonl")
+                resposta = relatorio_lambda_dados(caminho)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError):
+                resposta = (
+                    "⚠️ Auditoria ESPN Lambda indisponível. "
+                    "Sem alterações a modelos, odds, ROI ou CLV."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_regressao_futura":
             if not owner_admin:
                 return
