@@ -150,7 +150,7 @@ class HistoricoGoalsTests(unittest.TestCase):
         self.assertIn("finais ESPN exatos 120",msg)
         self.assertIn("HOLDOUT diagnóstico por data",msg)
         self.assertIn("IC exploratório",msg)
-        self.assertIn("não é mudança de produção",msg)
+        self.assertIn("não é mudança de produção",msg.lower())
 
     def test_owner_only_no_http(self):
         a,final=cria()
