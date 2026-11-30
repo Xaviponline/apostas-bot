@@ -2486,6 +2486,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/v14_under35":
+            if not owner_admin:
+                return
+            try:
+                from v14_under35_shadow import relatorio_v14_under35
+                resposta = relatorio_v14_under35(self.previsoes, argumentos)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError):
+                resposta = (
+                    "⚠️ Auditoria dos inputs Under 3.5 indisponível. "
+                    "Sem alterações a V1.2, V1.3, odds, ROI, CLV ou gate."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/v13_cruzamento":
             if not owner_admin:
                 return
