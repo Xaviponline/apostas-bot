@@ -187,7 +187,6 @@ class SuspectESPNEventTests(unittest.TestCase):
         _save(self.path,[a])
         msg=relatorio_lambda_espn_eventos(self.path)
         self.assertIn("antigas apenas com contagem: 1",msg)
-        self.assertIn("eventos originais",msg) if False else None
         self.assertIn("Ainda não existem capturas",msg)
 
     def test_command_is_owner_only(self):
