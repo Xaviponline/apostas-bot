@@ -220,6 +220,14 @@ class EstatisticasESPN:
                 "fora": str(fora_team.get("displayName") or fora_team.get("name") or "").strip(),
                 "golos_casa": gc,
                 "golos_fora": gf,
+                # Metadados usados APENAS na auditoria, nunca na seleção.
+                "estado_nome_shadow": str(status.get("name") or "")[:64],
+                "estado_indicio_extra_shadow": any(
+                    marca in detalhe for marca in (
+                        "after extra time", "extra time", "extra-time",
+                        "aet", "ft-et",
+                    )
+                ),
                 # Soccer ESPN pode terminar em STATUS_FULL_TIME (além de
                 # STATUS_FINAL). Esta flag é usada APENAS na liquidação Shadow;
                 # a selecção/modelo oficial não depende dela.
@@ -428,6 +436,13 @@ class EstatisticasESPN:
             casa_id, fora_id, partidas, partidas, partidas,
             casa_usou_local=len(casa_home)>=3,
             fora_usou_local=len(fora_away)>=3,
+        )
+        # Identificação de eventos não comprovados e sensibilidade contrafactual:
+        # só leitura, zero pedidos, fórmula oficial e seleção inalteradas.
+        from lambda_espn_eventos_shadow import auditar_eventos
+        auditoria_dados["eventos_espn_v1"] = auditar_eventos(
+            self, jogo, partidas, lambda_casa, lambda_fora,
+            elegivel_comparacao=True,
         )
 
         return {
