@@ -2318,6 +2318,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/lambda_espn_eventos":
+            if not owner_admin:
+                return
+            try:
+                from lambda_espn_eventos_report_shadow import relatorio_lambda_espn_eventos
+                caminho = Path(self.previsoes.path).with_name("lambda_prospectivo_shadow.jsonl")
+                resposta = relatorio_lambda_espn_eventos(caminho)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, IndexError, OverflowError):
+                resposta = (
+                    "⚠️ Auditoria de IDs ESPN indisponível. "
+                    "Sem alterações a modelos, odds ou resultados."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_dados":
             if not owner_admin:
                 return
