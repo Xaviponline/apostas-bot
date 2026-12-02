@@ -86,6 +86,7 @@ AJUDA = '''🤖 BOT DE APOSTAS — PREMIUM BETA
 /lambda_regressao — Backtest λ aproximados à média da liga (admin; SHADOW, sem APIs)
 /lambda_regressao_futura — Validação independente Poisson original vs λ 50/50 desde 01/12 (admin; SHADOW)
 /lambda_dados — Diagnóstico ESPN: qualidade, finais e força dos adversários (admin; SHADOW)
+/lambda_espn_eventos — IDs ESPN sem final regulamentar comprovado e impacto em λ (admin; SHADOW)
 /lambda_regressao — Testar retrospetivamente aproximação de λ à média da liga (admin; SHADOW)
 /lambda_recuperar [N] — Pré-visualizar recuperação; executar N usa até seis consultas públicas ESPN (admin; SHADOW)
 /add_aposta "Jogo" "Mercado" ODD VALOR — Registar uma aposta já feita

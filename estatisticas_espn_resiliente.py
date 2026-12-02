@@ -457,6 +457,14 @@ class EstatisticasESPNResiliente(EstatisticasESPN):
             casa_usou_local=len(casa_home)>=3,
             fora_usou_local=len(fora_away)>=3,
         )
+        # Para taças, a forma pode vir de outras competições: a retirada de
+        # eventos só da base da competição NÃO reproduz fielmente o motor.
+        # Identificamos IDs, mas evitamos publicar um delta enganador.
+        from lambda_espn_eventos_shadow import auditar_eventos
+        auditoria_dados["eventos_espn_v1"] = auditar_eventos(
+            self, jogo, partidas, lambda_casa, lambda_fora,
+            elegivel_comparacao=False,
+        )
 
         return {
             "jogo": jogo,
