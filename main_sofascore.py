@@ -595,6 +595,16 @@ class BotPremiumReal:
         def tarefa():
             antes = len(self.previsoes.dados.get("previsoes", []))
             self._executar_analise(tecnica=False)
+            # Sem jogos porque ambas as fontes estão bloqueadas NÃO é uma
+            # análise concluída. A agenda deve poder tentar novamente;
+            # não escrever o marcador falso de sucesso diário.
+            estado_fonte = getattr(self.buscador, "estado", None)
+            if estado_fonte in {"indisponível", "desativado"}:
+                logging.warning(
+                    "ANALISE_AUTO | fonte indisponível/desativada; "
+                    "sem marcar sucesso nem criar previsões fictícias"
+                )
+                raise RuntimeError("Não existem fontes de jogos operacionais")
             self._guardar_lambda_auto()
             self._guardar_lambda_resultados_auto()
             depois = len(self.previsoes.dados.get("previsoes", []))
@@ -647,6 +657,14 @@ class BotPremiumReal:
                 resposta = self._executar_analise(tecnica=True)
             elif comando == '/analise_auto_status':
                 resposta = self._agenda_analise_diaria.relatorio()
+                estado_fonte = getattr(self.buscador, "estado", None)
+                if estado_fonte in {"indisponível", "desativado"}:
+                    resposta += (
+                        "\n⚠️ Fonte de jogos indisponível na última consulta: "
+                        "a indicação histórica 'concluída' não prova que "
+                        "tenham sido geradas previsões."
+                    )
+                    resposta += "\nℹ️ Usa /jogos para ver o diagnóstico HTTP atual."
             elif comando == '/analises_hoje':
                 resposta = resumo_analises_hoje(self.previsoes.dados.get("previsoes", []))
             elif comando == '/lambda_guardar':
