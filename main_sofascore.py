@@ -91,6 +91,7 @@ AJUDA = '''🤖 BOT DE APOSTAS — PREMIUM BETA
 /api_football_teste — Testar calendário API-Football (OWNER; 1 pedido da quota)
 /api_football_historicos — Teste de amostras FT por 5 ligas (OWNER; até 5 pedidos, SHADOW)
 /api_football_ontem — Teste de históricos por data anterior (OWNER; 1 pedido, SHADOW)
+/api_football_cobertura [7|14|30] — Cobertura histórica por dias, amostras locais (OWNER; 1 pedido/dia, SHADOW)
 /lambda_regressao — Testar retrospetivamente aproximação de λ à média da liga (admin; SHADOW)
 /lambda_recuperar [N] — Pré-visualizar recuperação; executar N usa até seis consultas públicas ESPN (admin; SHADOW)
 /add_aposta "Jogo" "Mercado" ODD VALOR — Registar uma aposta já feita

@@ -2333,6 +2333,24 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_cobertura":
+            if not owner_admin:
+                return
+            try:
+                from api_football_cobertura_shadow import relatorio_api_football_cobertura
+                periodo = 14 if not argumentos.strip() else (
+                    int(argumentos.strip()) if argumentos.strip() in {"7","14","30"} else None
+                )
+                resposta = relatorio_api_football_cobertura(dias=periodo)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, OverflowError):
+                resposta = (
+                    "⚠️ Auditoria de cobertura API-Football indisponível. "
+                    "Nenhum jogo, snapshot, odd ou modelo foi alterado."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/api_football_ontem":
             if not owner_admin:
                 return
