@@ -89,6 +89,7 @@ AJUDA = '''🤖 BOT DE APOSTAS — PREMIUM BETA
 /lambda_espn_eventos — IDs ESPN sem final regulamentar comprovado e impacto em λ (admin; SHADOW)
 /api_football_status — Verificar chave e quota API-Football (OWNER; /status sem quota)
 /api_football_teste — Testar calendário API-Football (OWNER; 1 pedido da quota)
+/api_football_historicos — Teste de amostras FT por 5 ligas (OWNER; até 5 pedidos, SHADOW)
 /lambda_regressao — Testar retrospetivamente aproximação de λ à média da liga (admin; SHADOW)
 /lambda_recuperar [N] — Pré-visualizar recuperação; executar N usa até seis consultas públicas ESPN (admin; SHADOW)
 /add_aposta "Jogo" "Mercado" ODD VALOR — Registar uma aposta já feita
