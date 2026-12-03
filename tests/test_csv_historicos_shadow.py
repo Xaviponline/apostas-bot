@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from unittest.mock import Mock,patch
 from zoneinfo import ZoneInfo
-from csv_historicos_shadow import _parse,_csv_data,relatorio_csv_historicos,COMPETITIONS
+from csv_historicos_shadow import _parse,_csv_data,_csv_remoto,relatorio_csv_historicos,COMPETITIONS
 from main_competicoes import BotPremiumDiarioCompeticoes
 
 AGORA=datetime(2026,12,3,14,0,tzinfo=ZoneInfo("Europe/Lisbon"))
@@ -107,6 +107,72 @@ class CsvHistoricalShadowTests(unittest.TestCase):
             for args,kw in self.sess.get.call_args_list:
                 self.assertNotIn("x-apisports-key",str(kw).lower())
                 self.assertNotIn("authorization",str(kw).lower())
+
+    def test_http_302_canonical_www_to_bare_with_same_csv_is_accepted(self):
+        requests=[]
+        for code,_ in COMPETITIONS:
+            requests.append(Mock(
+                status_code=302,
+                headers={"Location":f"https://football-data.co.uk/mmz4281/2627/{code}.csv"},
+            ))
+            requests.append(mock_resp(csv_bytes(code)))
+        self.sess.get.side_effect=requests
+        texto=relatorio_csv_historicos(agora=AGORA,sessao=self.sess)
+        self.assertIn("Ligas com dados válidos: 5/5",texto)
+        self.assertIn("FT totais somados: 30",texto)
+        self.assertEqual(texto.count("redirecionamentos seguros: 1"),5)
+        self.assertEqual(self.sess.get.call_count,10)
+        for args,kwargs in self.sess.get.call_args_list:
+            self.assertEqual(kwargs["allow_redirects"],False)
+            self.assertTrue(args[0].startswith(("https://football-data.co.uk/",
+                                                "https://www.football-data.co.uk/")))
+
+    def test_host_externo_ou_downgrade_e_bloqueado_sem_segundo_get(self):
+        destinations=(
+            "https://evil.example/mmz4281/2627/E0.csv",
+            "http://football-data.co.uk/mmz4281/2627/E0.csv",
+            "https://football-data.co.uk/mmz4281/2526/E0.csv",
+            "https://football-data.co.uk/mmz4281/2627/E1.csv",
+            "https://football-data.co.uk/mmz4281/2627/E0.csv?token=secret",
+            "https://football-data.co.uk:9443/mmz4281/2627/E0.csv",
+        )
+        for location in destinations:
+            with self.subTest(location=location):
+                self.sess.get.reset_mock()
+                self.sess.get.return_value=Mock(status_code=302,headers={"Location":location})
+                data,err,hops=_csv_remoto(self.sess,"E0")
+                self.assertIsNone(data)
+                self.assertIn("bloqueado",err)
+                self.assertEqual(self.sess.get.call_count,1)
+
+    def test_redirect_sem_location_e_loops_recusados(self):
+        self.sess.get.return_value=Mock(status_code=302,headers={})
+        data,err,hops=_csv_remoto(self.sess,"E0")
+        self.assertIsNone(data)
+        self.assertIn("sem destino",err)
+        self.sess.get.reset_mock()
+        self.sess.get.side_effect=[
+            Mock(status_code=302,headers={"Location":
+                "https://football-data.co.uk/mmz4281/2627/E0.csv"}),
+            Mock(status_code=302,headers={"Location":
+                "https://www.football-data.co.uk/mmz4281/2627/E0.csv"}),
+        ]
+        data,err,hops=_csv_remoto(self.sess,"E0")
+        self.assertIsNone(data)
+        self.assertIn("repetido",err)
+        self.assertEqual(self.sess.get.call_count,2)
+
+    def test_html_depois_do_redirect_nao_e_aceite_como_historico(self):
+        self.sess.get.side_effect=[
+            Mock(status_code=302,headers={"Location":
+                "https://football-data.co.uk/mmz4281/2627/E0.csv"}),
+            mock_resp(b"<html>not csv</html>"),
+        ]
+        data,err,hops=_csv_remoto(self.sess,"E0")
+        self.assertIsNone(err)
+        info,parse_err=_parse(data,"E0",AGORA)
+        self.assertIsNone(info)
+        self.assertIn("colunas principais",parse_err)
 
     def test_non_owner_cannot_run(self):
         bot=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
