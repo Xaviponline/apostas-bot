@@ -598,7 +598,7 @@ class BotPremiumReal:
             # Sem jogos porque ambas as fontes estão bloqueadas NÃO é uma
             # análise concluída. A agenda deve poder tentar novamente;
             # não escrever o marcador falso de sucesso diário.
-            estado_fonte = getattr(self.buscador, "estado", None)
+            estado_fonte = getattr(getattr(self, "buscador", None), "estado", None)
             if estado_fonte in {"indisponível", "desativado"}:
                 logging.warning(
                     "ANALISE_AUTO | fonte indisponível/desativada; "
@@ -657,7 +657,7 @@ class BotPremiumReal:
                 resposta = self._executar_analise(tecnica=True)
             elif comando == '/analise_auto_status':
                 resposta = self._agenda_analise_diaria.relatorio()
-                estado_fonte = getattr(self.buscador, "estado", None)
+                estado_fonte = getattr(getattr(self, "buscador", None), "estado", None)
                 if estado_fonte in {"indisponível", "desativado"}:
                     resposta += (
                         "\n⚠️ Fonte de jogos indisponível na última consulta: "
