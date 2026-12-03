@@ -2333,6 +2333,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/csv_historicos_teste":
+            if not owner_admin:
+                return
+            try:
+                from csv_historicos_shadow import relatorio_csv_historicos
+                resposta = relatorio_csv_historicos()
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, OverflowError):
+                resposta = (
+                    "⚠️ Teste de CSV históricos indisponível. "
+                    "Nenhum jogo, snapshot, odd ou modelo foi alterado."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/api_football_cobertura":
             if not owner_admin:
                 return
