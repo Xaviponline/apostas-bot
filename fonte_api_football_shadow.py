@@ -38,6 +38,15 @@ def _pedir(sessao, path, chave, parametros=None):
             return None,"JSON inválido"
         erro=dados.get("errors")
         if erro and erro!=[] and erro!={}:
+            # Nunca reemitir mensagens arbitrárias do fornecedor: poderiam
+            # conter valores sensíveis. Expor apenas chaves tipadas conhecidas.
+            if isinstance(erro,dict):
+                if "plan" in erro:
+                    return None,"plano não autoriza a consulta/época pedida"
+                if "season" in erro or "league" in erro or "last" in erro:
+                    return None,"parâmetros de época/liga/filtro rejeitados"
+                if "rateLimit" in erro or "requests" in erro:
+                    return None,"limite de pedidos atingido"
             return None,"API devolveu erro de acesso, quota ou parâmetros"
         return dados,None
     except (requests.RequestException,TypeError,ValueError,RuntimeError):

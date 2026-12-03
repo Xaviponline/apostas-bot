@@ -17,9 +17,9 @@ def res(data,status=200):
     r.json.return_value=data
     return r
 
-def plan(used=3,limit=100,active=True):
+def plan(used=3,limit=100,active=True,tier="Pro"):
     return {"errors":[],"response":{
-        "subscription":{"active":active,"plan":"Free"},
+        "subscription":{"active":active,"plan":tier},
         "requests":{"current":used,"limit_day":limit},
     }}
 
@@ -80,6 +80,14 @@ class ApiFootballHistoricosTests(unittest.TestCase):
             self.assertTrue(args[0].endswith("/fixtures"))
             self.assertEqual(kwargs["params"],{"league":lid,"season":2026,"last":99})
         self.assertIn("IDs API-Football e ESPN",s)
+
+    def test_free_plan_current_season_stops_without_spending_history_calls(self):
+        self.sess.get.return_value=res(plan(tier="Free"))
+        r=relatorio_historicos_api_football(agora=NOW,sessao=self.sess)
+        self.assertIn("plano Free",r)
+        self.assertIn("/api_football_ontem",r)
+        self.assertEqual(self.sess.get.call_count,1)
+        self.assertNotIn("never-show-this-cc33",r)
 
     def test_quota_insuficiente_sem_historicos(self):
         self.sess.get.return_value=res(plan(used=97))
