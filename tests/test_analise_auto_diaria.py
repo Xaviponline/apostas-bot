@@ -91,7 +91,7 @@ class AgendadorAnaliseDiariaTests(unittest.TestCase):
             )
             bot._executar_analise = Mock(return_value="⚠️ ESPN HTTP 403; SofaScore HTTP 403")
             self.assertFalse(bot._executar_analise_auto_se_devida(instante()))
-            self.assertFalse((Path(tmp) / "analise_auto_diaria.json").exists())
+            self.assertFalse((Path(tmp) / "analise_diaria_auto.json").exists())
             self.assertFalse(bot._executar_analise_auto_se_devida(instante(minuto=9)))
             fonte.estado = "operacional"
             self.assertTrue(bot._executar_analise_auto_se_devida(instante(minuto=10)))
@@ -108,7 +108,7 @@ class AgendadorAnaliseDiariaTests(unittest.TestCase):
             )
             bot._executar_analise = Mock(return_value="Sem jogos")
             self.assertFalse(bot._executar_analise_auto_se_devida(instante()))
-            self.assertNotIn("concluida", bot._agenda_analise_diaria.relatorio(instante()).lower())
+            self.assertIn("A aguardar", bot._agenda_analise_diaria.relatorio(instante()))
 
     def test_integracao_nao_reescreve_snapshots(self):
         with tempfile.TemporaryDirectory() as tmp:
