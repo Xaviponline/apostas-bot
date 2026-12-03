@@ -97,6 +97,12 @@ def relatorio_historicos_api_football(agora=None,sessao=None):
             f"ℹ️ O teste reserva {custo_max} pedidos; ainda não foi gasto nenhum.",
         ])
     temporada=instante.year
+    if str(subs.get("plan") or "").strip().lower()=="free" and temporada>instante.year-2:
+        return "\n".join(linhas+[
+            "⛔ O plano Free não disponibiliza consulta por época da temporada atual.",
+            "ℹ️ O calendário por data funcionou; testar agora /api_football_ontem.",
+            "🔒 Não foram feitos pedidos pagos de histórico nesta execução.",
+        ])
     linhas.extend([
         f"📅 Época {temporada} | 5 ligas selecionadas, amostra de até 99 jogos por liga",
         f"📊 Quota inicial: {usados}/{limite} | máximo 5 chamadas faturáveis",
