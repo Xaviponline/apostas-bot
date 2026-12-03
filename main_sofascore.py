@@ -88,6 +88,7 @@ AJUDA = '''🤖 BOT DE APOSTAS — PREMIUM BETA
 /lambda_dados — Diagnóstico ESPN: qualidade, finais e força dos adversários (admin; SHADOW)
 /lambda_espn_eventos — IDs ESPN sem final regulamentar comprovado e impacto em λ (admin; SHADOW)
 /api_football_status — Verificar chave e quota API-Football (OWNER; /status sem quota)
+/api_football_motor_shadow [10|30|60] — Motor multilígas em SHADOW: apenas quando plano e quota autorizam; N+1 chamadas, sem odds/gravacoes (OWNER)
 /api_football_teste — Testar calendário API-Football (OWNER; 1 pedido da quota)
 /api_football_historicos — Teste de amostras FT por 5 ligas (OWNER; até 5 pedidos, SHADOW)
 /api_football_ontem — Teste de históricos por data anterior (OWNER; 1 pedido, SHADOW)
