@@ -55,7 +55,7 @@ class APIFootballProbeTests(unittest.TestCase):
         args,kw=self.sess.get.call_args
         self.assertEqual(args[0],BASE+"/status")
         self.assertEqual(kw["headers"],{"x-apisports-key":"this-is-private-abc"})
-        self.assertNotIn("params",kw)
+        self.assertIsNone(kw["params"])
 
     def test_probe_calls_one_fixture_request_after_status(self):
         self.sess.get.side_effect=[_response(_status()),_response(_fixtures())]
