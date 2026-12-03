@@ -84,15 +84,18 @@ def relatorio_api_football_cobertura(dias=14,agora=None,sessao=None):
             f"{limite if limite is not None else '?'}; nenhum histórico consultado.",
         ])
 
-    # Data anterior ao momento presente; ordem cronológica evita lookahead.
-    datas=[(instante.date()-timedelta(days=n)).isoformat() for n in range(dias,0,-1)]
+    # Ler primeiro os dias recentes: planos gratuitos podem bloquear datas
+    # antigas. A ordenação de consulta nunca alimenta os modelos nem causa
+    # lookahead: esta auditoria é apenas retrospetiva e não guarda dados.
+    datas=[(instante.date()-timedelta(days=n)).isoformat() for n in range(1,dias+1)]
     ids=set()
     liga_jogos=defaultdict(list)
     totais=Counter()
     excluidos=Counter()
     erros=[]
+    datas_lidas=[]
     linhas.extend([
-        f"📅 Período: {datas[0]} a {datas[-1]} ({dias} dias anteriores)",
+        f"📅 Período solicitado: {datas[-1]} a {datas[0]} ({dias} dias anteriores)",
         f"📊 Quota inicial: {usados}/{limite}; máximo {dias} pedidos + /status gratuito",
         f"🛟 Reserva protegida: {RESERVA_QUOTA} pedidos",
     ])
@@ -109,6 +112,7 @@ def relatorio_api_football_cobertura(dias=14,agora=None,sessao=None):
             erros.append(f"{data}: resposta de jogos inválida")
             break
         totais["dias_lidos"]+=1
+        datas_lidas.append(data)
         totais["recebidos"]+=len(jogos)
         for item in jogos:
             if not isinstance(item,dict):
@@ -164,6 +168,10 @@ def relatorio_api_football_cobertura(dias=14,agora=None,sessao=None):
     if excluidos:
         linhas.append(
             "🚫 Excluídos: "+", ".join(f"{k} {v}" for k,v in sorted(excluidos.items()))
+        )
+    if datas_lidas:
+        linhas.append(
+            f"🗓️ Datas efetivamente lidas: {min(datas_lidas)} a {max(datas_lidas)}"
         )
     if erros:
         linhas.append("⚠️ Leitura interrompida: "+erros[0])
