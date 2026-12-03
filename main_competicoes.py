@@ -2333,6 +2333,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_historicos":
+            if not owner_admin:
+                return
+            try:
+                from api_football_historicos_shadow import relatorio_historicos_api_football
+                resposta = relatorio_historicos_api_football()
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, OverflowError):
+                resposta = (
+                    "⚠️ Auditoria histórica API-Football indisponível. "
+                    "Nenhum jogo, snapshot, odds ou modelo foi alterado."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_espn_eventos":
             if not owner_admin:
                 return
