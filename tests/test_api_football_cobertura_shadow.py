@@ -46,11 +46,11 @@ class ApiFootballCoberturaTests(unittest.TestCase):
 
     def test_seven_days_exactly_seven_calls_with_dedup_and_local_samples(self):
         responses=[res(plan())]
-        # Nov 26-Dec 2, one valid match on each day and duplicate within day.
+        # Dec 2-Nov 26 (newest first), one valid match + duplicate per day.
         import datetime as dt
         base=AGORA.date()
         games=[]
-        for i in range(7,0,-1):
+        for i in range(1,8):
             d=(base-dt.timedelta(days=i)).isoformat()
             games.append(jogo(100+i,100,101,39,d))
             responses.append(res({"errors":[],"response":[games[-1],games[-1]]}))
@@ -92,7 +92,7 @@ class ApiFootballCoberturaTests(unittest.TestCase):
     def test_stop_after_first_api_error_preserve_partial_and_no_secrets(self):
         self.sess.get.side_effect=[
             res(plan()),
-            res({"errors":[],"response":[jogo(3,liga=39,data="2026-11-26")]}),
+            res({"errors":[],"response":[jogo(3,liga=39,data="2026-12-02")]}),
             res({"errors":{"plan":"not allowed never-expose-secret"},"response":[]}),
         ]
         s=relatorio_api_football_cobertura(dias=7,agora=AGORA,sessao=self.sess)
@@ -100,6 +100,8 @@ class ApiFootballCoberturaTests(unittest.TestCase):
         self.assertIn("Dias consultados: 1/7",s)
         self.assertIn("Leitura interrompida:",s)
         self.assertIn("Amostra incompleta",s)
+        self.assertIn("Datas efetivamente lidas: 2026-12-02 a 2026-12-02",s)
+        self.assertIn("Leitura interrompida: 2026-12-01",s)
         self.assertNotIn("never-expose-secret",s)
 
     def test_no_unsafe_data_from_other_seasons_or_dates(self):
@@ -108,7 +110,7 @@ class ApiFootballCoberturaTests(unittest.TestCase):
             res({"errors":[],"response":[
                 jogo(i+1,liga=39,data=(AGORA.date()-dt.timedelta(days=i)).isoformat(),season=2024),
                 jogo(i+100,liga=39,data=(AGORA.date()-dt.timedelta(days=i)).isoformat(),season=2026,estado="PEN"),
-            ]}) for i in range(7,0,-1)]
+            ]}) for i in range(1,8)]
         s=relatorio_api_football_cobertura(dias=7,agora=AGORA,sessao=self.sess)
         self.assertIn("FT completos e únicos: 7",s)
         self.assertIn("FT válidos nas 5 ligas prioritárias/época 2026: 0",s)
