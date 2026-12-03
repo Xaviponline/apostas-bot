@@ -2333,6 +2333,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_ontem":
+            if not owner_admin:
+                return
+            try:
+                from api_football_ontem_shadow import relatorio_api_football_ontem
+                resposta = relatorio_api_football_ontem()
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, OverflowError):
+                resposta = (
+                    "⚠️ Teste API-Football por data indisponível. "
+                    "Nenhum jogo, snapshot, odd ou modelo foi alterado."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/api_football_historicos":
             if not owner_admin:
                 return
