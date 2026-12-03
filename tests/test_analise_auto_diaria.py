@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
@@ -79,6 +80,35 @@ class AgendadorAnaliseDiariaTests(unittest.TestCase):
             agenda = AgendadorAnaliseDiaria(Path(tmp) / "auto.json")
             self.assertTrue(agenda.devido(datetime(2026, 10, 14, 8, 5, tzinfo=ZoneInfo("UTC"))))
             self.assertFalse(agenda.devido(datetime(2026, 11, 14, 8, 5, tzinfo=ZoneInfo("UTC"))))
+
+    def test_fontes_bloqueadas_403_nao_fingem_sucesso_e_permite_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previsoes = RegistoPrevisoes(Path(tmp) / "previsoes.json")
+            fonte = SimpleNamespace(estado="indisponível", espn_http_status=403, sofa_http_status=403)
+            bot = BotPremiumReal(
+                token="teste", gestor=object(), owner_id=1, chat_id=1,
+                buscador=fonte, odds=object(), analisador=object(), previsoes=previsoes,
+            )
+            bot._executar_analise = Mock(return_value="⚠️ ESPN HTTP 403; SofaScore HTTP 403")
+            self.assertFalse(bot._executar_analise_auto_se_devida(instante()))
+            self.assertFalse((Path(tmp) / "analise_diaria_auto.json").exists())
+            self.assertFalse(bot._executar_analise_auto_se_devida(instante(minuto=9)))
+            fonte.estado = "operacional"
+            self.assertTrue(bot._executar_analise_auto_se_devida(instante(minuto=10)))
+            self.assertEqual(bot._executar_analise.call_count, 2)
+            self.assertEqual(previsoes.dados["previsoes"], [])
+
+    def test_fonte_desativada_nao_marca_analise_diaria(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previsoes = RegistoPrevisoes(Path(tmp) / "previsoes.json")
+            fonte = SimpleNamespace(estado="desativado")
+            bot = BotPremiumReal(
+                token="teste", gestor=object(), owner_id=1, chat_id=1,
+                buscador=fonte, odds=object(), analisador=object(), previsoes=previsoes,
+            )
+            bot._executar_analise = Mock(return_value="Sem jogos")
+            self.assertFalse(bot._executar_analise_auto_se_devida(instante()))
+            self.assertIn("A aguardar", bot._agenda_analise_diaria.relatorio(instante()))
 
     def test_integracao_nao_reescreve_snapshots(self):
         with tempfile.TemporaryDirectory() as tmp:
