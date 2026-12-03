@@ -2318,6 +2318,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando in {"/api_football_status", "/api_football_teste"}:
+            if not owner_admin:
+                return
+            try:
+                from fonte_api_football_shadow import relatorio_api_football
+                resposta = relatorio_api_football(teste=comando=="/api_football_teste")
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
+                    ArithmeticError, OverflowError):
+                resposta = (
+                    "⚠️ Diagnóstico API-Football indisponível. "
+                    "Nenhum jogo, snapshot, odds ou modelo foi alterado."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/lambda_espn_eventos":
             if not owner_admin:
                 return
