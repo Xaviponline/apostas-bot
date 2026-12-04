@@ -2318,12 +2318,27 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
-        if comando in {"/api_football_identidade_shadow", "/api_football_cruzamento_shadow"}:
+        if comando == "/api_football_backtest_shadow":
+            if not owner_admin:
+                return
+            try:
+                from api_football_backtest_shadow import relatorio_backtest_af
+                resposta = (relatorio_backtest_af() if not argumentos.strip() else
+                            "Formato: /api_football_backtest_shadow (sem argumentos).")
+            except (requests.RequestException, OSError, RuntimeError, ValueError,
+                    TypeError, KeyError, ArithmeticError, AttributeError):
+                resposta = "⚠️ Backtest SHADOW indisponível. Sem alterações ao modelo."
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
+        if comando in {"/api_football_identidade_shadow", "/api_football_cruzamento_shadow", "/api_football_lacunas_shadow"}:
             if not owner_admin:
                 return
             try:
                 from api_football_identidade_shadow import relatorio_identidade_shadow
-                if comando == "/api_football_cruzamento_shadow":
+                if comando == "/api_football_lacunas_shadow":
+                    resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, lacunas=True)
+                elif comando == "/api_football_cruzamento_shadow":
                     resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, expandido=True)
                 else:
                     resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura)
