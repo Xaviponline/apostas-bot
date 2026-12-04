@@ -58,7 +58,7 @@ class B2Tests(unittest.TestCase):
     def test_missing_bookmaker_fields(self):
         _,j,i=game()
         for fields,expected in [
-            ({"hasOdds":False},"sem flag de odds e sem campo bookmakerOdds"),
+            ({"hasOdds":False},"hasOdds=false; bookmakerOdds ausente"),
             ({"hasOdds":True},"campo bookmakerOdds ausente"),
             ({"bookmakerOdds":None},"bookmakerOdds nulo"),
             ({"bookmakerOdds":[]},"bookmakerOdds tipo inesperado"),
