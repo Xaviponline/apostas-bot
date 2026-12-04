@@ -182,6 +182,7 @@ class ApiFootballMotorShadowTests(unittest.TestCase):
         bot=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
         bot.username=None
         bot.enviar_mensagem=Mock()
+        bot._iniciar_af_shadow=lambda chat,nome,funcao:bot.enviar_mensagem(chat,funcao())
         bot._e_owner_admin=Mock(side_effect=lambda cid,uid: cid==45 and uid==45)
         self.sess.get.return_value=res(plan(tier="Free",used=2,limit=100))
         with patch("api_football_motor_shadow.requests.Session",return_value=self.sess):
