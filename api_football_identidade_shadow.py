@@ -2,12 +2,14 @@
 from collections import Counter, defaultdict
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 import os
 import re
 import requests
 
 from fonte_api_football_shadow import _pedir, _config, _inteiro, TZ
 from odds_identidade_guard import _normalizar, _categoria_equipa, verificar_hora_fixture
+from odds_auditoria import AuditoriaOdds
 
 # Candidate league mapping, NOT proof of fixture identity. Validate against
 # the observed country/name and the source catalogue before any integration.
@@ -46,18 +48,38 @@ def _par(casa,fora):
     c,f=_normalizar(casa),_normalizar(fora)
     return (c,f) if c and f and c!=f else None
 
-def comparar_catalogos(jogos,fixtures,agora,alvo):
+def _par_controlado(casa,fora):
+    # Reuse the established explicit aliases and club-token normalization.
+    # Never use the legacy subset/fuzzy fallback for this cross-provider audit.
+    c,f=AuditoriaOdds._canon_equipa(casa),AuditoriaOdds._canon_equipa(fora)
+    if not c or not f or c==f:
+        return None
+    return (c,f,_categoria_equipa(casa),_categoria_equipa(fora))
+
+def _contexto_incompativel(jogo,item):
+    # Country may be absent from the catalogue. Unknown is not agreement.
+    pais_af=_normalizar(jogo.get("pais"))
+    pais_op=_normalizar(item.get("tournamentCountryName") or item.get("countryName"))
+    if pais_af not in {"","desconhecido","world","international"} and pais_op not in {"","world","international"} and pais_af!=pais_op:
+        return True
+    especiais={"formação/reservas","feminino","amigáveis"}
+    a=categoria(jogo)
+    b=categoria({"liga":item.get("tournamentName"),"casa":item.get("participant1Name"),"fora":item.get("participant2Name")})
+    return a!=b and (a in especiais or b in especiais)
+
+def comparar_catalogos(jogos,fixtures,agora,alvo,controlado=False,pares=None):
     """Exact ordered names + timezone-aware kickoff + one-to-one uniqueness.
     League labels are reported separately; even an exact label is not a
     verified cross-provider competition ID. No match is persisted or approved.
     """
     indice=defaultdict(list)
     ids=Counter()
+    par_fn=_par_controlado if controlado else _par
     for item in fixtures:
         if not isinstance(item,dict):
             continue
         fid=str(item.get("fixtureId") or "").strip()
-        par=_par(item.get("participant1Name"),item.get("participant2Name"))
+        par=par_fn(item.get("participant1Name"),item.get("participant2Name"))
         if not fid or par is None:
             continue
         try:
@@ -72,7 +94,7 @@ def comparar_catalogos(jogos,fixtures,agora,alvo):
     contagem=Counter()
     propostas=[]
     for jogo in jogos:
-        par=_par(jogo.get("casa"),jogo.get("fora"))
+        par=par_fn(jogo.get("casa"),jogo.get("fora"))
         candidatos=indice.get(par,[])
         classe=categoria(jogo)
         grupos[classe]+=1
@@ -84,6 +106,12 @@ def comparar_catalogos(jogos,fixtures,agora,alvo):
         if not possiveis:
             contagem["hora incompatível"]+=1
             continue
+        if controlado:
+            possiveis_contexto=[i for i in possiveis if not _contexto_incompativel(jogo,i)]
+            if not possiveis_contexto:
+                contagem["contexto incompatível"]+=1
+                continue
+            # Do not resolve multiple plausible identities by context alone.
         if len(possiveis)!=1 or ids[str(possiveis[0]["fixtureId"]).strip()]!=1:
             contagem["ambíguo"]+=1
             continue
@@ -96,6 +124,8 @@ def comparar_catalogos(jogos,fixtures,agora,alvo):
             contagem["ambíguo"]+=1
             continue
         contagem["candidato único"]+=1
+        if pares is not None:
+            pares.append((jogo,item))
         por_classe[categoria(jogo)]+=1
         a,b=_normalizar(jogo.get("liga")),_normalizar(item.get("tournamentName"))
         if a and a==b:
@@ -106,13 +136,13 @@ def comparar_catalogos(jogos,fixtures,agora,alvo):
             exemplos.append(f"{jogo['casa'][:35]} vs {jogo['fora'][:35]} | {jogo['liga'][:35]}")
     return contagem,grupos,por_classe,exemplos
 
-def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None):
+def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False):
     """Manual owner-only handler; 1 AF calendar + 1 OddsPapi fixture lookup
     (existing transport may retry 429). Uses existing CLV quota protection.
     No price requests, model changes, snapshots or persisted ID mapping.
     """
     from api_football_motor_shadow import _fixture
-    linhas=["🔎 API-FOOTBALL x ODDSPAPI — IDENTIDADE SHADOW",
+    linhas=["🔎 API-FOOTBALL x ODDSPAPI — CRUZAMENTO SHADOW" if expandido else "🔎 API-FOOTBALL x ODDSPAPI — IDENTIDADE SHADOW",
             "🔒 Só catálogo; sem /odds, picks ou associações gravadas."]
     now=agora or datetime.now(TZ)
     if now.utcoffset() is None:
@@ -139,6 +169,8 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None):
     used,lim=_inteiro(req.get("current")),_inteiro(req.get("limit_day"))
     if sub.get("active") is not True or None in (used,lim) or lim-used<21:
         return "\n".join(linhas+["⛔ Reserva API-Football insuficiente."])
+    if expandido and str(sub.get("plan") or "").strip().lower() not in {"pro","ultra","mega"}:
+        return "\n".join(linhas+["⛔ Cruzamento histórico requer plano pago reconhecido."])
     payload,err=_pedir(sessao,"/fixtures",chave,{"date":alvo.isoformat()})
     if err:
         return "\n".join(linhas+["⛔ Calendário API-Football: "+err])
@@ -171,6 +203,8 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None):
         return "\n".join(linhas+["⚠️ Catálogo OddsPapi indisponível. Sem conclusão de cobertura."])
     if not isinstance(fixtures,list) or len(fixtures)>20000:
         return "\n".join(linhas+["⛔ Catálogo OddsPapi inválido."])
+    if expandido:
+        return "\n".join(linhas+_relatorio_cruzamento(jogos,fixtures,now,alvo,sessao,chave,lim-used-1))
     c,g,p,e=comparar_catalogos(jogos,fixtures,now,alvo)
     linhas.extend([f"📆 {alvo} | API-Football: {len(jogos)} | catálogo OddsPapi: {len(fixtures)}",
                   f"🔗 Candidatos únicos (nomes exatos + hora ±30 min): {c['candidato único']}/{len(jogos)}",
@@ -183,3 +217,101 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None):
     linhas.extend(["⚠️ hasOdds não comprova disponibilidade Betano PT. Liga/IDs e aliases ainda por validar.",
                   "⚠️ Catálogo ≠ amostras aptas; sem odds nem integração em produção."])
     return "\n".join(linhas)
+
+
+def _relatorio_cruzamento(jogos,fixtures,now,alvo,sessao,chave,quota_restante):
+    """Same calendar, same 200-league selection as motor; only fetch histories
+    for candidates. No claim about non-matched games or actual Betano odds.
+    """
+    from api_football_motor_shadow import _historico, _analise, MAX_RUN_SECONDS, RESERVE
+    exatos=[]
+    controlados=[]
+    c0,_,_,_=comparar_catalogos(jogos,fixtures,now,alvo,pares=exatos)
+    c,g,p,_=comparar_catalogos(jogos,fixtures,now,alvo,controlado=True,pares=controlados)
+    def identidade(par):
+        return (par[0]["event_ref"],str(par[1]["fixtureId"]).strip())
+    base={identidade(par) for par in exatos}
+    novo={identidade(par) for par in controlados}
+    linhas=[
+        f"📆 {alvo} | API-Football: {len(jogos)} | catálogo OddsPapi: {len(fixtures)}",
+        f"🔗 Exatos originais: {len(base)} | normalização controlada: {len(novo)}",
+        f"📈 Novos candidatos: {len(novo-base)} | anteriores não retidos: {len(base-novo)}",
+        f"🏆 Nome de liga igual: {c['nome de liga igual']} | hasOdds genérico: {c['hasOdds genérico']}",
+        "🚫 "+", ".join(f"{k}: {c[k]}" for k in ("nomes sem par exato","hora incompatível","ambíguo","contexto incompatível")),
+        "📊 Candidatos / calendário por classe:",
+    ]
+    for k in ORDEM:
+        linhas.append(f"• {k}: {p[k]}/{g[k]}")
+    if not controlados:
+        return linhas+["⚠️ Sem candidatos; zero consultas de históricos."]
+    grupos=defaultdict(list)
+    for j in jogos:
+        grupos[(j["liga_codigo"],j["season"])].append(j)
+    universo=set(sorted(grupos,key=lambda k:chave_prioridade(k,grupos[k]))[:200])
+    por_liga=defaultdict(list)
+    fora=0
+    for j,item in controlados:
+        key=(j["liga_codigo"],j["season"])
+        if key in universo:
+            por_liga[key].append((j,item))
+        else:
+            fora+=1
+    linhas.append(f"🧪 Candidatos dentro do universo de 200 ligas: {len(controlados)-fora} | fora: {fora}")
+    if quota_restante<len(por_liga)+RESERVE:
+        return linhas+["⛔ Quota AF insuficiente para os históricos + reserva; cruzamento não concluído."]
+    motivos=Counter()
+    aptos=Counter()
+    consultadas=0
+    avaliados=0
+    desconhecidos=fora
+    deadline=monotonic()+MAX_RUN_SECONDS
+    chaves=sorted(por_liga,key=lambda k:chave_prioridade(k,grupos[k]))
+    for idx,(lid,season) in enumerate(chaves):
+        if monotonic()>=deadline:
+            desconhecidos+=sum(len(por_liga[k]) for k in chaves[idx:])
+            break
+        consultadas+=1
+        jogos_liga=por_liga[(lid,season)]
+        payload,erro=_pedir(sessao,"/fixtures",chave,{"league":lid,"season":season})
+        if erro:
+            desconhecidos+=len(jogos_liga)
+            motivos["histórico com erro"]+=len(jogos_liga)
+            if "limite" in erro or "plano" in erro or "HTTP 429" in erro:
+                desconhecidos+=sum(len(por_liga[k]) for k in chaves[idx+1:])
+                break
+            continue
+        hist=_historico(payload.get("response"),lid,season,now)
+        if hist is None:
+            desconhecidos+=len(jogos_liga)
+            motivos["histórico inválido"]+=len(jogos_liga)
+            continue
+        for jogo,item in jogos_liga:
+            avaliados+=1
+            if _analise(jogo,hist,motivos) is None:
+                continue
+            aptos["total"]+=1
+            aptos[categoria(jogo)]+=1
+            if identidade((jogo,item)) in base:
+                aptos["exato"]+=1
+            if item.get("hasOdds") is True:
+                aptos["hasOdds"]+=1
+            if _normalizar(jogo.get("liga")) and _normalizar(jogo.get("liga"))==_normalizar(item.get("tournamentName")):
+                aptos["liga igual"]+=1
+    linhas.extend([
+        f"📡 Históricos consultados: {consultadas}/{len(chaves)} | candidatos avaliados: {avaliados}",
+        f"✅ Candidatos com amostra apta: {aptos['total']} | dos quais exatos originais: {aptos['exato']}",
+        f"ℹ️ Aptos com nome de liga igual: {aptos['liga igual']} | hasOdds genérico: {aptos['hasOdds']}",
+        f"🚫 Amostra insuficiente: {avaliados-aptos['total']} | histórico desconhecido/fora: {desconhecidos}",
+        "📊 Aptos por classe: "+", ".join(f"{k} {aptos[k]}" for k in ORDEM),
+    ])
+    if motivos:
+        linhas.append("🚫 Motivos: "+", ".join(f"{k} {v}" for k,v in sorted(motivos.items())))
+    linhas.append("📌 Exemplos novos (hipóteses, não associações):")
+    for j,i in [par for par in controlados if identidade(par) not in base][:4]:
+        linhas.append(f"• {j['casa'][:28]} / {j['fora'][:28]} ↔ {str(i.get('participant1Name') or '')[:28]} / {str(i.get('participant2Name') or '')[:28]}")
+    linhas.extend([
+        "⚠️ Correspondência candidata não é identidade comprovada; liga e nomes ainda precisam de validação.",
+        "⚠️ hasOdds genérico não comprova Betano PT; não foram consultados preços.",
+        "🔒 Sem persistência, calibração, picks ou alterações V1.2–V1.4.",
+    ])
+    return linhas

@@ -2318,12 +2318,15 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
-        if comando == "/api_football_identidade_shadow":
+        if comando in {"/api_football_identidade_shadow", "/api_football_cruzamento_shadow"}:
             if not owner_admin:
                 return
             try:
                 from api_football_identidade_shadow import relatorio_identidade_shadow
-                resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura)
+                if comando == "/api_football_cruzamento_shadow":
+                    resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, expandido=True)
+                else:
+                    resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura)
             except (requests.RequestException, OSError, RuntimeError, ValueError,
                     TypeError, KeyError, ArithmeticError, AttributeError):
                 resposta = (

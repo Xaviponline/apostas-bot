@@ -97,6 +97,61 @@ class IdentityAuditTests(unittest.TestCase):
         odds._get_papi.assert_called_once()
         self.assertEqual(odds._get_papi.call_args.args[0],"/fixtures")
 
+    def test_controlled_aliases_and_no_subset_matching(self):
+        j=af(casa="Athletic Club",fora="Away FC")
+        i=op(casa="Athletic Bilbao",fora="Away")
+        pairs=[]
+        c,*_=comparar_catalogos([j],[i],NOW,DAY)
+        self.assertEqual(c["candidato único"],0)
+        c,*_=comparar_catalogos([j],[i],NOW,DAY,controlado=True,pares=pairs)
+        self.assertEqual(c["candidato único"],1)
+        self.assertEqual(pairs,[(j,i)])
+        c,*_=comparar_catalogos([j],[op(casa="Athletic Bilbao City",fora="Away")],NOW,DAY,controlado=True)
+        self.assertEqual(c["candidato único"],0)
+        c,*_=comparar_catalogos([j],[i,op("y",casa="Athletic Bilbao FC",fora="Away")],NOW,DAY,controlado=True)
+        self.assertEqual(c["ambíguo"],1)
+
+    def test_controlled_context_rejects_country_and_category(self):
+        j=af()
+        j["pais"]="England"
+        i=op()
+        i["countryName"]="Scotland"
+        c,*_=comparar_catalogos([j],[i],NOW,DAY,controlado=True)
+        self.assertEqual(c["contexto incompatível"],1)
+        c,*_=comparar_catalogos([j],[op(liga="Women's League")],NOW,DAY,controlado=True)
+        self.assertEqual(c["contexto incompatível"],1)
+        c,*_=comparar_catalogos([j],[op(casa="Home United U19")],NOW,DAY,controlado=True)
+        self.assertEqual(c["candidato único"],0)
+
+    def test_crosswalk_historical_eligibility_and_no_price_request(self):
+        from api_football_identidade_shadow import _relatorio_cruzamento
+        j=af(casa="Athletic Club",fora="Away FC")
+        j.update({"event_ref":"af:v3:fixture:99","season":2026})
+        i=op(casa="Athletic Bilbao",fora="Away")
+        s=Mock()
+        s.get.return_value=response({"response":[]})
+        with patch("api_football_motor_shadow._analise",return_value={"qualidade":100}):
+            out="\n".join(_relatorio_cruzamento([j],[i],NOW,DAY,s,"secret",21))
+        self.assertIn("Exatos originais: 0 | normalização controlada: 1",out)
+        self.assertIn("Candidatos com amostra apta: 1",out)
+        self.assertIn("hasOdds genérico: 1",out)
+        self.assertNotIn("secret",out)
+        self.assertEqual(s.get.call_count,1)
+        self.assertEqual(s.get.call_args.kwargs["params"],{"league":39,"season":2026})
+        s.reset_mock()
+        out="\n".join(_relatorio_cruzamento([j],[i],NOW,DAY,s,"secret",20))
+        self.assertIn("Quota AF insuficiente",out)
+        s.get.assert_not_called()
+
+    def test_crosswalk_unknown_history_not_counted_as_insufficient(self):
+        from api_football_identidade_shadow import _relatorio_cruzamento
+        j=af()
+        j.update({"event_ref":"af:v3:fixture:99","season":2026})
+        s=Mock()
+        s.get.return_value=Mock(status_code=429)
+        out="\n".join(_relatorio_cruzamento([j],[op()],NOW,DAY,s,"secret",21))
+        self.assertIn("Amostra insuficiente: 0 | histórico desconhecido/fora: 1",out)
+
     def test_owner_only(self):
         bot=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
         bot.username=None
