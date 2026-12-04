@@ -2017,6 +2017,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         )
         return "\n".join(linhas)
 
+    def _af_shadow_ocupado(self):
+        job = getattr(self, "_af_shadow_job", None)
+        return bool(job is not None and job.ocupado)
+
+    def _entregar_af_shadow(self):
+        job = getattr(self, "_af_shadow_job", None)
+        if job is not None:
+            job.entregar(self.enviar_mensagem)
+
+    def _iniciar_af_shadow(self, chat_id, nome, funcao):
+        from af_shadow_job import AFShadowJob
+        job = getattr(self, "_af_shadow_job", None)
+        if job is None:
+            job = self._af_shadow_job = AFShadowJob()
+        job.iniciar(chat_id, nome, funcao, self.enviar_mensagem)
+
     def processar_comando(self, chat_id, texto, user_id=None, update_id=None):
         comando_original, _, argumentos = texto.strip().partition(" ")
         comando = comando_original
@@ -2321,19 +2337,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         if comando == "/api_football_backtest_shadow":
             if not owner_admin:
                 return
-            try:
-                from api_football_backtest_shadow import relatorio_backtest_af
-                resposta = (relatorio_backtest_af() if not argumentos.strip() else
-                            "Formato: /api_football_backtest_shadow (sem argumentos).")
-            except (requests.RequestException, OSError, RuntimeError, ValueError,
-                    TypeError, KeyError, ArithmeticError, AttributeError):
-                resposta = "⚠️ Backtest SHADOW indisponível. Sem alterações ao modelo."
-            self.enviar_mensagem(chat_id, resposta)
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_backtest_shadow (sem argumentos).")
+                return
+            from api_football_backtest_shadow import relatorio_backtest_af
+            self._iniciar_af_shadow(chat_id, "Backtest", relatorio_backtest_af)
             return
 
         if comando in {"/api_football_identidade_shadow", "/api_football_cruzamento_shadow", "/api_football_lacunas_shadow"}:
             if not owner_admin:
                 return
+            if self._af_shadow_ocupado():
+                self.enviar_mensagem(chat_id, "⏳ Teste API-Football em curso. Aguarda o resultado antes de pedir outra consulta.")
+                return
+            # OddsPapi uses shared quota/session state: keep these calls serial.
+            self.enviar_mensagem(chat_id, "⏳ Auditoria de catálogo recebida. A consultar as fontes; sem preços.")
+            inicio = time.monotonic()
             try:
                 from api_football_identidade_shadow import relatorio_identidade_shadow
                 if comando == "/api_football_lacunas_shadow":
@@ -2348,24 +2367,19 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     "⚠️ Auditoria de identidade SHADOW indisponível. "
                     "Sem integração de odds ou previsões."
                 )
-            self.enviar_mensagem(chat_id, resposta)
+            self.enviar_mensagem(chat_id, resposta + f"\n⏱️ Tempo da consulta: {time.monotonic()-inicio:.1f}s")
             return
 
         if comando == "/api_football_motor_shadow":
             if not owner_admin:
                 return
-            try:
-                from api_football_motor_shadow import relatorio_motor_shadow
-                n = argumentos.strip()
-                limite = 30 if not n else (int(n) if n in {"10","30","60","100","150","200"} else None)
-                resposta = relatorio_motor_shadow(max_ligas=limite)
-            except (OSError, RuntimeError, ValueError, TypeError, KeyError,
-                    ArithmeticError, OverflowError):
-                resposta = (
-                    "⚠️ Motor multilígas SHADOW indisponível. "
-                    "Nenhum jogo, snapshot, odd ou modelo foi alterado."
-                )
-            self.enviar_mensagem(chat_id, resposta)
+            from api_football_motor_shadow import relatorio_motor_shadow
+            n = argumentos.strip()
+            limite = 30 if not n else (int(n) if n in {"10","30","60","100","150","200"} else None)
+            if limite is None:
+                self.enviar_mensagem(chat_id, "⚠️ Escolhe 10, 30, 60, 100, 150 ou 200 ligas. Zero pedidos.")
+                return
+            self._iniciar_af_shadow(chat_id, "Motor multilígas", lambda: relatorio_motor_shadow(max_ligas=limite))
             return
 
         if comando in {"/api_football_status", "/api_football_teste"}:

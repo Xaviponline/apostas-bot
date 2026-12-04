@@ -834,9 +834,13 @@ class BotPremiumReal:
             raise RuntimeError('Existe um webhook configurado. Resolver antes de usar polling.')
         while True:
             try:
+                entregar = getattr(self, "_entregar_af_shadow", None)
+                ocupado = getattr(self, "_af_shadow_ocupado", None)
+                if callable(entregar):
+                    entregar()
                 updates = self.api('getUpdates', {
                     'offset': self.gestor.dados.get('ultimo_update', 0) + 1,
-                    'timeout': 30,
+                    'timeout': 2 if callable(ocupado) and ocupado() else 30,
                     'allowed_updates': ['message'],
                 })
                 for update in updates:
@@ -850,6 +854,8 @@ class BotPremiumReal:
                             update['update_id'],
                         )
                     self.gestor.marcar_update(update['update_id'])
+                if callable(entregar):
+                    entregar()
                 self._executar_analise_auto_se_devida()
                 self._capturar_odds_se_devida()
                 self._capturar_clv_se_devido()
