@@ -67,6 +67,10 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(_estado_book(raw,j,i,NOW),"preço ativo e recente")
         self.assertEqual(_estado_book(dict(raw,fixtureId="wrong"),j,i,NOW),"payload/ID não comprovado")
         self.assertEqual(_estado_book(dict(raw,bookmakerOdds={}),j,i,NOW),"Betano ausente")
+        player=raw["bookmakerOdds"]["betano.pt"]["markets"]["1"]["outcomes"]["1"]["players"]["1"]
+        for ts in ("",(NOW-timedelta(hours=8)).isoformat(),(NOW+timedelta(hours=1)).isoformat()):
+            player["changedAt"]=ts
+            self.assertEqual(_estado_book(raw,j,i,NOW),"preço ativo; frescura não comprovada")
         raw["bookmakerOdds"]["betano.pt"]["suspended"]=True
         self.assertEqual(_estado_book(raw,j,i,NOW),"Betano suspensa")
 
