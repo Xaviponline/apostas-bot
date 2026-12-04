@@ -2387,6 +2387,31 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_betano_alargado":
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_betano_alargado (sem argumentos).")
+                return
+            if self._af_shadow_ocupado():
+                self.enviar_mensagem(chat_id, "⏳ Teste API-Football em curso. Aguarda o resultado.")
+                return
+            caminho = getattr(getattr(self, "previsoes", None), "path", None)
+            if not caminho:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível. Auditoria B1 suspensa.")
+                return
+            # Protect imminent official CLV; catalogue and odds transport are
+            # serial and a slow HTTP request may exceed the soft time limit.
+            if self._selecoes_clv_proximas():
+                self.enviar_mensagem(chat_id, "⛔ CLV oficial prioritário. B1 não iniciada; tenta mais tarde.")
+                return
+            self.enviar_mensagem(chat_id, "⏳ Auditoria B1: até 12 eventos, sem preços publicados.")
+            inicio = time.monotonic()
+            from api_football_betano_alargado_shadow import executar_b1
+            resposta = executar_b1(Path(caminho).parent / "af_b1_shadow.sqlite3", self.odds, self._quota_permite_captura)
+            self.enviar_mensagem(chat_id, resposta + f"\n⏱️ Tempo da consulta: {time.monotonic()-inicio:.1f}s")
+            return
+
         if comando in {"/api_football_mapa_iniciar", "/api_football_mapa_status"}:
             if not owner_admin:
                 return
