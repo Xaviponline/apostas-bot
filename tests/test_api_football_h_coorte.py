@@ -40,7 +40,7 @@ class HModelTests(unittest.TestCase):
 
     def test_prediction_excludes_capture_day_and_future(self):
         j=_fixture(raw())
-        history=[_fixture(raw(i=i+1,ko=NOW-timedelta(days=i))) for i in range(-1,4)]
+        history=[_fixture(raw(i=i+10,ko=NOW-timedelta(days=i))) for i in range(-1,4)]
         with patch("api_football_h_shadow._pred_base",return_value=(P,P,P)) as pred:
             p=prever(j,history,{"w":.5,"temps":[1,1]},NOW.date())
         self.assertEqual(set(p),set(MODELS))
