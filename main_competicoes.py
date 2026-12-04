@@ -2334,6 +2334,16 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_forca_shadow":
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_forca_shadow (sem argumentos).")
+                return
+            from api_football_forca_shadow import relatorio_forca_af
+            self._iniciar_af_shadow(chat_id, "Força e multimodelo", relatorio_forca_af)
+            return
+
         if comando == "/api_football_modelos_shadow":
             if not owner_admin:
                 return
@@ -2354,18 +2364,22 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self._iniciar_af_shadow(chat_id, "Backtest", relatorio_backtest_af)
             return
 
-        if comando in {"/api_football_identidade_shadow", "/api_football_cruzamento_shadow", "/api_football_lacunas_shadow", "/api_football_contexto_shadow"}:
+        if comando in {"/api_football_identidade_shadow", "/api_football_cruzamento_shadow", "/api_football_lacunas_shadow", "/api_football_contexto_shadow", "/api_football_escala_shadow", "/api_football_betano_shadow"}:
             if not owner_admin:
                 return
             if self._af_shadow_ocupado():
                 self.enviar_mensagem(chat_id, "⏳ Teste API-Football em curso. Aguarda o resultado antes de pedir outra consulta.")
                 return
             # OddsPapi uses shared quota/session state: keep these calls serial.
-            self.enviar_mensagem(chat_id, "⏳ Auditoria de catálogo recebida. A consultar as fontes; sem preços.")
+            self.enviar_mensagem(chat_id, "⏳ Auditoria recebida. A consultar as fontes; sem picks ou gravação." if comando == "/api_football_betano_shadow" else "⏳ Auditoria de catálogo recebida. A consultar as fontes; sem preços.")
             inicio = time.monotonic()
             try:
                 from api_football_identidade_shadow import relatorio_identidade_shadow
-                if comando == "/api_football_contexto_shadow":
+                if comando == "/api_football_escala_shadow":
+                    resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, escala=True)
+                elif comando == "/api_football_betano_shadow":
+                    resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, betano=True)
+                elif comando == "/api_football_contexto_shadow":
                     resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, contexto=True)
                 elif comando == "/api_football_lacunas_shadow":
                     resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, lacunas=True)
