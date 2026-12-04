@@ -209,6 +209,33 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._scout_auto_se_devido()
         self._fonte_alt_auto_se_devido()
         self._h_auto_se_devido()
+        self._mapa_auto_se_devido()
+
+    def _mapa_shadow_path(self):
+        caminho = getattr(getattr(self, "previsoes", None), "path", None)
+        return Path(caminho).parent / "af_mapa_shadow.sqlite3" if caminho else None
+
+    def _mapa_auto_se_devido(self):
+        """Serial catalogue read: shared OddsPapi quota/session stays on polling thread."""
+        try:
+            if not getattr(self, "owner_id", None) or not getattr(self, "chat_id", None):
+                return
+            agora = datetime.now(TZ_PORTUGAL)
+            if agora.hour < 22 or self._af_shadow_ocupado():
+                return
+            atual = time.monotonic()
+            if atual < getattr(self, "_mapa_next_check", 0):
+                return
+            self._mapa_next_check = atual + 900
+            path = self._mapa_shadow_path()
+            if path is None or not path.is_file():
+                return
+            from api_football_mapa_shadow import devido_mapa, executar_mapa
+            if devido_mapa(path, agora):
+                resposta = executar_mapa(path, self.odds, self._quota_permite_captura, agora=agora)
+                self.enviar_mensagem(self.chat_id, resposta)
+        except Exception:
+            logging.warning("AF_MAPA_SHADOW | ronda automática indisponível; produção intacta")
 
     def _h_shadow_path(self):
         caminho = getattr(getattr(self, "previsoes", None), "path", None)
@@ -2358,6 +2385,31 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     "O histórico e a V1.2 não foram alterados."
                 )
             self.enviar_mensagem(chat_id, resposta)
+            return
+
+        if comando in {"/api_football_mapa_iniciar", "/api_football_mapa_status"}:
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: " + comando + " (sem argumentos).")
+                return
+            path = self._mapa_shadow_path()
+            if path is None:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível. Mapa M1 não iniciado.")
+                return
+            from api_football_mapa_shadow import executar_mapa, relatorio_mapa
+            if comando == "/api_football_mapa_iniciar":
+                if self._af_shadow_ocupado():
+                    self.enviar_mensagem(chat_id, "⏳ Teste API-Football em curso. Aguarda o resultado.")
+                    return
+                self.enviar_mensagem(chat_id, "⏳ Mapa M1: consulta de catálogos, sem preços.")
+                resposta = executar_mapa(path, self.odds, self._quota_permite_captura, ativar=True)
+                self.enviar_mensagem(chat_id, resposta)
+            else:
+                try:
+                    self.enviar_mensagem(chat_id, relatorio_mapa(path))
+                except Exception:
+                    self.enviar_mensagem(chat_id, "⚠️ Estado M1 indisponível. Sem alterações oficiais.")
             return
 
         if comando in {"/api_football_h_iniciar", "/api_football_h_status"}:
