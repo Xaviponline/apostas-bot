@@ -2324,7 +2324,7 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             try:
                 from api_football_motor_shadow import relatorio_motor_shadow
                 n = argumentos.strip()
-                limite = 30 if not n else (int(n) if n in {"10","30","60"} else None)
+                limite = 30 if not n else (int(n) if n in {"10","30","60","100","150","200"} else None)
                 resposta = relatorio_motor_shadow(max_ligas=limite)
             except (OSError, RuntimeError, ValueError, TypeError, KeyError,
                     ArithmeticError, OverflowError):
