@@ -110,12 +110,14 @@ def _target_match(target,meta,label,j):
     if target=="Vitória Fora":return name in {"2","away",_normalizar(j["fora"])}
     return False
 
-def _inspect(data,j,i,now,catalog,diagnostic=False):
-    counts=Counter();families=set();targets=defaultdict(list)
+def _inspect(data,j,i,now,catalog,diagnostic=False,target_ages=None):
+    counts=Counter();families=set();targets=defaultdict(list);ages=defaultdict(list)
     def result(state):
         available={t for t,v in targets.items() if len(v)==1}
         fresh={t for t,v in targets.items() if len(v)==1 and v[0] is None}
         ambiguous={t for t,v in targets.items() if len(v)>1}
+        if target_ages is not None:
+            target_ages.update({k:v[0] for k,v in ages.items() if k in available and len(v)==1})
         return state,counts,families,available,fresh,ambiguous
     if not isinstance(data,dict) or _id(data.get("fixtureId"))!=_id(i.get("fixtureId")):
         return result("ID/payload não comprovado")
@@ -165,7 +167,12 @@ def _inspect(data,j,i,now,catalog,diagnostic=False):
                 if not meta or p.get("playerName"):continue
                 label=meta.get("outcomes",{}).get(str(oid))
                 for target in TARGETS:
-                    if _target_match(target,meta,label,j):targets[target].append(freshness)
+                    if _target_match(target,meta,label,j):
+                        targets[target].append(freshness)
+                        if target_ages is not None:
+                            from odds_identidade_guard import _instante_iso
+                            stamp=_instante_iso(p.get("bookmakerChangedAt") or p.get("changedAt"))
+                            ages[target].append(round((now.timestamp()-stamp)/60,1) if stamp is not None else None)
         if market_active:
             counts["mercados ativos"]+=1
             if not meta or not meta.get("name"):
