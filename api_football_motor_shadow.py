@@ -5,7 +5,7 @@ league/team/fixture IDs in an isolated namespace: never feeds ESPN records,
 official snapshots, selections or historic V1.3/V1.4 cohorts.
 
 Once a PAID plan is confirmed via free /status, retrieve tomorrow's fixtures
-(one call) and up to 60 leagues' full current-season histories (one call each).
+(one call) and up to 200 league-season histories (one call each).
 Keep scores at FT 90', rule out extra time, and ensure history predates each
 match. Reuse the *pure mathematical functions* from the original ESPN model,
 without invoking its ESPN-specific audit paths or persistence.
@@ -14,13 +14,15 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 import os
 import re
+from time import monotonic
 from zoneinfo import ZoneInfo
 import requests
 
 from estatisticas_espn import EstatisticasESPN
 from fonte_api_football_shadow import _pedir, _config, _inteiro, TZ
 
-VALID_CAPS=(10,30,60)
+VALID_CAPS=(10,30,60,100,150,200)
+MAX_RUN_SECONDS=90
 RESERVE=20
 PRIORITY=(39,40,41,94,140)
 MAX_SOURCE_ROWS=1500
@@ -74,6 +76,7 @@ def _fixture(raw):
         "liga_codigo":league_id,
         "season":season,
         "liga":_safe_name(league.get("name")) or f"Liga {league_id}",
+        "pais":_safe_name(league.get("country")) or "Desconhecido",
         "casa_id":hid,
         "fora_id":aid,
         "casa":_safe_name(home.get("name")) or f"Equipa {hid}",
@@ -125,15 +128,20 @@ def _historico(jogos,league_id,season,now):
     return out
 
 
-def _analise(jogo,historico):
+def _analise(jogo,historico,motivos=None):
     """Use only the original Poisson/match-form math; independent namespace.
 
     No telemetry, probabilities or predictions are written to official files.
     """
+    def rejeitar(motivo):
+        if motivos is not None:
+            motivos[motivo]+=1
+        return None
+
     if jogo is None or jogo["provider"]!="API-FOOTBALL-V3":
-        return None
+        return rejeitar("fixture inválido")
     if not isinstance(historico,list):
-        return None
+        return rejeitar("histórico inválido")
     ts=jogo["timestamp"]
     liga=jogo["liga_codigo"]
     season=jogo["season"]
@@ -147,14 +155,14 @@ def _analise(jogo,historico):
         and datetime.fromtimestamp(p["timestamp"],timezone.utc).astimezone(TZ).date()<kickoff_day
     ]
     if len(partidas)<10:
-        return None
+        return rejeitar("base FT inferior a 10")
     c=jogo["casa_id"]
     f=jogo["fora_id"]
     base=EstatisticasESPN
     casa_all=base._ultimos_time(partidas,c,limite=8)
     fora_all=base._ultimos_time(partidas,f,limite=8)
     if len(casa_all)<4 or len(fora_all)<4:
-        return None
+        return rejeitar("equipa com menos de 4 FT")
     casa_home=base._ultimos_time(partidas,c,local="casa",limite=6)
     fora_away=base._ultimos_time(partidas,f,local="fora",limite=6)
     ch=casa_home if len(casa_home)>=3 else casa_all
@@ -162,7 +170,7 @@ def _analise(jogo,historico):
     lh=base._media([p["golos_casa"] for p in partidas])
     la=base._media([p["golos_fora"] for p in partidas])
     if lh<0.3 or la<0.2:
-        return None
+        return rejeitar("média de golos insuficiente")
     cg=base._shrink(sum(z["gf"] for z in ch),len(ch),lh)
     ca=base._shrink(sum(z["ga"] for z in ch),len(ch),la)
     fg=base._shrink(sum(z["gf"] for z in fa),len(fa),la)
@@ -171,7 +179,7 @@ def _analise(jogo,historico):
     lf=min(3.8,max(0.20,fg*ca/la))
     probs=base._probabilidades(lc,lf)
     if not probs:
-        return None
+        return rejeitar("probabilidades indisponíveis")
     q=round(100*(
         0.4*min(1.0,min(len(casa_all),len(fora_all))/8.0)
         +0.35*min(1.0,min(len(casa_home),len(fora_away))/5.0)
@@ -203,7 +211,7 @@ def relatorio_motor_shadow(max_ligas=30,agora=None,sessao=None):
         "🔒 Probabilidades de teste, SEM odds/apostas, snapshots ou alterações V1.2–V1.4.",
     ]
     if type(max_ligas) is not int or max_ligas not in VALID_CAPS:
-        return "\n".join(linhas+["⚠️ Escolhe 10, 30 ou 60 ligas. Zero pedidos."])
+        return "\n".join(linhas+["⚠️ Escolhe 10, 30, 60, 100, 150 ou 200 ligas. Zero pedidos."])
     chave=_config(os.environ.get("API_FOOTBALL_KEY"))
     if chave is None:
         return "\n".join(linhas+["⛔ Chave API_FOOTBALL_KEY indisponível."])
@@ -254,12 +262,20 @@ def relatorio_motor_shadow(max_ligas=30,agora=None,sessao=None):
         return "\n".join(linhas+["⛔ Resposta de calendário inválida."])
     candidatos=defaultdict(list)
     refs=set()
+    excl_calendario=Counter()
     for item in eventos:
         jogo=_fixture(item)
-        if (jogo is None or jogo["status"] not in {"NS","TBD"}
-                or jogo["timestamp"]<=now.timestamp()):
+        if jogo is None:
+            excl_calendario["fixture inválido"]+=1
+            continue
+        if jogo["status"]!="NS" or jogo["timestamp"]<=now.timestamp():
+            excl_calendario["estado/horário não elegível"]+=1
+            continue
+        if datetime.fromtimestamp(jogo["timestamp"],timezone.utc).astimezone(TZ).date().isoformat()!=alvo:
+            excl_calendario["fora da data local"]+=1
             continue
         if jogo["event_ref"] in refs:
+            excl_calendario["duplicado"]+=1
             continue
         refs.add(jogo["event_ref"])
         candidatos[(jogo["liga_codigo"],jogo["season"])].append(jogo)
@@ -278,33 +294,70 @@ def relatorio_motor_shadow(max_ligas=30,agora=None,sessao=None):
     erros=Counter()
     avaliacoes=0
     jogos_ft=0
+    tentadas=0
+    validas=0
+    motivos=Counter()
+    paises=Counter()
+    ligas=Counter()
+    deadline=monotonic()+MAX_RUN_SECONDS
     for league_id,season in escolhas:
+        if monotonic()>=deadline:
+            erros["tempo máximo de execução"]+=1
+            break
+        tentadas+=1
+        jogos_liga=candidatos[(league_id,season)]
         fixtures,err=_pedir(sessao,"/fixtures",chave,{
             "league":league_id, "season":season,
         })
         if err:
             erros[err]+=1
+            motivos["consulta histórica com erro"]+=len(jogos_liga)
             if "limite" in err or "plano" in err or "HTTP 429" in err:
                 break
             continue
         historico=_historico(fixtures.get("response"),league_id,season,now)
         if historico is None:
             erros["histórico inválido"]+=1
+            motivos["histórico inválido"]+=len(jogos_liga)
             continue
+        validas+=1
         jogos_ft+=len(historico)
-        for jogo in candidatos[(league_id,season)]:
-            a=_analise(jogo,historico)
+        for jogo in jogos_liga:
+            a=_analise(jogo,historico,motivos)
             if a is not None:
                 resultados.append(a)
                 avaliacoes+=1
+                paises[jogo["pais"]]+=1
+                ligas[(league_id,season,jogo["pais"],jogo["liga"])]+=1
+    nao_consultados=sum(len(candidatos[k]) for k in escolhas[tentadas:])
+    fora_cap=len(refs)-sum(len(candidatos[k]) for k in escolhas)
     linhas.extend([
         f"📆 Data de calendário: {alvo} | {len(refs)} jogos futuros com IDs",
         f"🏆 Competições no calendário: {len(candidatos)}",
         f"📡 Históricos solicitados: até {len(escolhas)} ligas distintas (máximo {max_ligas})",
+        f"📡 Consultas tentadas: {tentadas} | históricas válidas: {validas} | pedidos nesta ronda: até {tentadas+1}",
         f"📚 Partidas FT válidas nas ligas consultadas: {jogos_ft}",
         f"🧪 Jogos com amostras aptas para o cálculo: {avaliacoes}",
         "ℹ️ Classificação abaixo é de qualidade da amostra; NÃO de valor de aposta.",
     ])
+    linhas.append(f"🌍 Cobertura apta: {len(paises)} países/áreas | {len(ligas)} ligas-épocas")
+    linhas.append(f"🚫 Fora do limite: {fora_cap} | não consultados (interrupção): {nao_consultados}")
+    if motivos:
+        linhas.append("🚫 Jogos excluídos após consulta: "+", ".join(
+            f"{k} {v}" for k,v in sorted(motivos.items())
+        ))
+    if excl_calendario:
+        linhas.append("🚫 Exclusões de calendário: "+", ".join(
+            f"{k} {v}" for k,v in sorted(excl_calendario.items())
+        ))
+    if paises:
+        linhas.append("🌍 Países/áreas com mais jogos aptos: "+", ".join(
+            f"{k[:25]} {v}" for k,v in paises.most_common(8)
+        ))
+    if ligas:
+        linhas.append("🏆 Ligas-épocas com mais jogos aptos:")
+        for (lid,season,pais,nome),n in ligas.most_common(8):
+            linhas.append(f"• {pais[:25]} / {nome[:35]} ({lid}/{season}): {n}")
     for a in sorted(resultados,key=lambda a:(-a["qualidade"],a["timestamp"]))[:6]:
         pr=a["probabilidades"]
         linhas.append(

@@ -133,9 +133,50 @@ class ApiFootballMotorShadowTests(unittest.TestCase):
         self.assertIn("Plano não reconhecido",output)
         self.assertEqual(self.sess.get.call_count,1)
         self.sess.get.reset_mock()
-        out=relatorio_motor_shadow(100,agora=NOW,sessao=self.sess)
-        self.assertIn("Escolhe 10, 30 ou 60",out)
+        out=relatorio_motor_shadow(201,agora=NOW,sessao=self.sess)
+        self.assertIn("Escolhe 10, 30, 60, 100, 150 ou 200",out)
         self.sess.get.assert_not_called()
+
+    def test_expanded_cap_and_coverage_reasons(self):
+        day="2026-12-04T20:00:00+00:00"
+        valid=f(k=999,status="NS",date=day)
+        valid["league"]["country"]="England"
+        self.sess.get.side_effect=[
+            res(plan()),
+            res({"response":[valid,valid,f(k=998,status="TBD",date=day),
+                f(k=997,status="NS",date="2026-12-05T20:00:00+00:00"),
+                f(k=996,lid=40,status="NS",date=day)]}),
+            res({"response":histories()}),
+            res({"response":[]}),
+        ]
+        out=relatorio_motor_shadow(200,agora=NOW,sessao=self.sess)
+        self.assertIn("máximo 200",out)
+        self.assertIn("2 jogos futuros com IDs",out)
+        self.assertIn("Consultas tentadas: 2",out)
+        self.assertIn("Jogos com amostras aptas para o cálculo: 1",out)
+        self.assertIn("England 1",out)
+        self.assertIn("base FT inferior a 10 1",out)
+        self.assertIn("duplicado 1",out)
+        self.assertIn("fora da data local 1",out)
+        self.assertIn("estado/horário não elegível 1",out)
+        self.assertEqual(self.sess.get.call_count,4)
+
+    def test_expanded_cap_respects_quota(self):
+        self.sess.get.return_value=res(plan(used=7280))
+        out=relatorio_motor_shadow(200,agora=NOW,sessao=self.sess)
+        self.assertIn("Quota insuficiente",out)
+        self.assertEqual(self.sess.get.call_count,1)
+
+    def test_deadline_reports_unconsulted_games(self):
+        self.sess.get.side_effect=[
+            res(plan()),
+            res({"response":[f(k=999,status="NS",date="2026-12-04T20:00:00+00:00")]}),
+        ]
+        with patch("api_football_motor_shadow.monotonic",side_effect=[0,91]):
+            out=relatorio_motor_shadow(200,agora=NOW,sessao=self.sess)
+        self.assertIn("não consultados (interrupção): 1",out)
+        self.assertIn("tempo máximo de execução",out)
+        self.assertEqual(self.sess.get.call_count,2)
 
     def test_non_owner_gets_no_api_calls(self):
         bot=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
