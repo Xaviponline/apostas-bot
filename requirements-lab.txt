@@ -1,9 +1,13 @@
 -r requirements.txt
 boto3>=1.35,<2
-fastapi>=0.115,<1
+fastapi==0.165.1
 uvicorn[standard]>=0.32,<1
 numpy>=2.0,<3
 pandas>=2.2,<3
 scikit-learn>=1.5,<2
 optuna>=4.0,<5
-mlflow>=3.0,<4
+mlflow==3.18.0
+# Last healthy Lab deploy: pin compatible telemetry stack.
+opentelemetry-api==1.45.3
+opentelemetry-sdk==1.45.3
+opentelemetry-proto==1.45.3

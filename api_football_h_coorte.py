@@ -10,6 +10,7 @@ from datetime import datetime,timedelta
 from pathlib import Path
 from time import monotonic
 import json
+import logging
 import os
 import sqlite3
 import requests
@@ -38,6 +39,7 @@ def _connect(path,create=False):
         db.executescript("""
         CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS runs(day TEXT PRIMARY KEY,state TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS retry_claims(day TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS params(liga INTEGER,season INTEGER,p TEXT NOT NULL,
             PRIMARY KEY(liga,season));
         CREATE TABLE IF NOT EXISTS predictions(
@@ -176,12 +178,25 @@ def relatorio_h(path,agora=None):
         return _resumo(db,now)
 
 def executar_h(path,ativar=False,agora=None,sessao=None,clock=None):
+    """Report a safe technical cause instead of the generic worker failure."""
+    try:
+        return _executar_h(path,ativar,agora,sessao,clock)
+    except Exception as exc:
+        # Never log exception strings, payloads, credentials or official paths.
+        logging.warning("AF_H_SHADOW | execução falhou tipo=%s",type(exc).__name__)
+        return ("⚠️ Coorte H: erro técnico ("+type(exc).__name__+
+                "). Registos já confirmados preservados; sem alterações oficiais. "
+                "Consulta /api_football_h_status.")
+
+def _executar_h(path,ativar=False,agora=None,sessao=None,clock=None):
     now=agora or datetime.now(TZ)
     if now.utcoffset() is None: return "⛔ Data sem fuso."
     now=now.astimezone(TZ)
     clock=clock or (lambda:datetime.now(TZ))
     if not ativar and not Path(path).is_file(): return "ℹ️ Coorte H não ativada."
-    with closing(_connect(path,create=ativar)) as db:
+    # Idempotent schema migration only for an existing, activated database
+    # or explicit owner activation. No deletion/reset of existing records.
+    with closing(_connect(path,create=True)) as db:
         if ativar: start=_ativar(db,now)
         elif _get(db,"version")==VERSION: start=datetime.fromisoformat(_get(db,"start")).date()
         else: return "⛔ Coorte H incompatível."
@@ -190,7 +205,18 @@ def executar_h(path,ativar=False,agora=None,sessao=None,clock=None):
         with db:
             c=db.execute("INSERT OR IGNORE INTO runs(day,state) VALUES(?,'running')",(dia,))
         if c.rowcount!=1:
-            return "ℹ️ Ronda H já tentada hoje; sem pedidos repetidos.\n"+_resumo(db,now)
+            estado=db.execute("SELECT state FROM runs WHERE day=?",(dia,)).fetchone()[0]
+            # One explicit OWNER retry only for interrupted/partial rounds.
+            # Normal automatic collection remains once per day; no second
+            # attempt after a completed round. Existing predictions and
+            # parameters remain immutable.
+            if not ativar or estado not in {"running","partial"}:
+                return "ℹ️ Ronda H já tentada hoje; sem pedidos repetidos.\n"+_resumo(db,now)
+            with db:
+                retry=db.execute("INSERT OR IGNORE INTO retry_claims(day) VALUES(?)",(dia,))
+                if retry.rowcount!=1:
+                    return "ℹ️ Repetição manual H já utilizada hoje.\n"+_resumo(db,now)
+                db.execute("UPDATE runs SET state='running' WHERE day=?",(dia,))
         erros=Counter()
         novos=liquidados=0
         consultadas=0
@@ -256,13 +282,17 @@ def executar_h(path,ativar=False,agora=None,sessao=None,clock=None):
         counts=Counter()
         for item in dados:
             j=_fixture(item)
-            if j is not None and j["liga_codigo"] in UNIVERSO and _dia(j)==alvo and j["status"]=="NS":
+            if j is None: continue
+            counts[j["event_id"]]+=1
+            if j["liga_codigo"] in UNIVERSO and _dia(j)==alvo and j["status"]=="NS":
                 grupos[(j["liga_codigo"],j["season"])].append(j)
-                counts[j["event_id"]]+=1
         if len(grupos)>len(UNIVERSO):
             erros["mais de 30 liga/época no calendário"]+=1
             return finalizar()
         for (lid,season),js in sorted(grupos.items()):
+            # Skip already frozen IDs when resuming an incomplete round.
+            js=[j for j in js if not db.execute("SELECT 1 FROM predictions WHERE id=?",(j["event_id"],)).fetchone()]
+            if not js: continue
             if monotonic()>=deadline:
                 erros["tempo máximo"]+=1
                 break
@@ -280,15 +310,24 @@ def executar_h(path,ativar=False,agora=None,sessao=None,clock=None):
             if par:
                 params=json.loads(par[0])
             else:
-                params=parametros(hist,start)
+                try:
+                    params=parametros(hist,start)
+                except (ValueError,TypeError,KeyError,ArithmeticError) as exc:
+                    erros["ajuste "+type(exc).__name__]+=1
+                    continue
                 with db:
                     db.execute("INSERT OR IGNORE INTO params(liga,season,p) VALUES(?,?,?)",(lid,season,json.dumps(params,allow_nan=False)))
             for j in js:
                 if counts[j["event_id"]]!=1: continue
-                probs=prever(j,hist,params,now.date())
+                try:
+                    probs=prever(j,hist,params,now.date())
+                except (ValueError,TypeError,KeyError,ArithmeticError) as exc:
+                    erros["previsão "+type(exc).__name__]+=1
+                    continue
                 if probs is None:
                     erros["amostra insuficiente"]+=1
                     continue
                 # Actual clock at write; a delayed request must not backdate capture.
                 if _guardar(db,j,probs,clock(),alvo): novos+=1
+                else: erros["registo rejeitado pela proteção"]+=1
         return finalizar()
