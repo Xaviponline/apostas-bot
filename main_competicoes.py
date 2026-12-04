@@ -2334,6 +2334,16 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_modelos_shadow":
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_modelos_shadow (sem argumentos).")
+                return
+            from api_football_modelos_shadow import relatorio_modelos_af
+            self._iniciar_af_shadow(chat_id, "Modelos alternativos", relatorio_modelos_af)
+            return
+
         if comando == "/api_football_backtest_shadow":
             if not owner_admin:
                 return
@@ -2344,7 +2354,7 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self._iniciar_af_shadow(chat_id, "Backtest", relatorio_backtest_af)
             return
 
-        if comando in {"/api_football_identidade_shadow", "/api_football_cruzamento_shadow", "/api_football_lacunas_shadow"}:
+        if comando in {"/api_football_identidade_shadow", "/api_football_cruzamento_shadow", "/api_football_lacunas_shadow", "/api_football_contexto_shadow"}:
             if not owner_admin:
                 return
             if self._af_shadow_ocupado():
@@ -2355,7 +2365,9 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             inicio = time.monotonic()
             try:
                 from api_football_identidade_shadow import relatorio_identidade_shadow
-                if comando == "/api_football_lacunas_shadow":
+                if comando == "/api_football_contexto_shadow":
+                    resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, contexto=True)
+                elif comando == "/api_football_lacunas_shadow":
                     resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, lacunas=True)
                 elif comando == "/api_football_cruzamento_shadow":
                     resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura, expandido=True)

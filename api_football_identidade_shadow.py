@@ -136,13 +136,13 @@ def comparar_catalogos(jogos,fixtures,agora,alvo,controlado=False,pares=None):
             exemplos.append(f"{jogo['casa'][:35]} vs {jogo['fora'][:35]} | {jogo['liga'][:35]}")
     return contagem,grupos,por_classe,exemplos
 
-def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False,lacunas=False):
+def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False,lacunas=False,contexto=False):
     """Manual owner-only handler; 1 AF calendar + 1 OddsPapi fixture lookup
     (existing transport may retry 429). Uses existing CLV quota protection.
     No price requests, model changes, snapshots or persisted ID mapping.
     """
     from api_football_motor_shadow import _fixture
-    titulo="LACUNAS" if lacunas else ("CRUZAMENTO" if expandido else "IDENTIDADE")
+    titulo="CONTEXTO" if contexto else ("LACUNAS" if lacunas else ("CRUZAMENTO" if expandido else "IDENTIDADE"))
     linhas=[f"🔎 API-FOOTBALL x ODDSPAPI — {titulo} SHADOW",
             "🔒 Só catálogo; sem /odds, picks ou associações gravadas."]
     now=agora or datetime.now(TZ)
@@ -204,6 +204,9 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=Fa
         return "\n".join(linhas+["⚠️ Catálogo OddsPapi indisponível. Sem conclusão de cobertura."])
     if not isinstance(fixtures,list) or len(fixtures)>20000:
         return "\n".join(linhas+["⛔ Catálogo OddsPapi inválido."])
+    if contexto:
+        from api_football_contexto_shadow import auditar_contexto
+        return "\n".join(linhas+auditar_contexto(jogos,fixtures,now,alvo))
     if lacunas:
         return "\n".join(linhas+_relatorio_lacunas(jogos,fixtures,now,alvo))
     if expandido:
