@@ -18,7 +18,7 @@ from api_football_identidade_shadow import (
 from odds_identidade_guard import _normalizar
 
 VERSION="M1"
-CAP=250000
+CAP=60000
 MIN_FIXTURES=6
 MIN_DAYS=3
 MIN_EXACT=2
@@ -104,10 +104,9 @@ def _stats(db):
         if len(af[r["af"]])!=1 or len(op[r["op"]])!=1: continue
         unique.setdefault((r["af"],r["op"]),r)
     evidence=list(unique.values())
-    # League conflicts detected across all non-quarantined observations,
-    # including reschedules (metadata changes are conflict evidence).
-    league_rows=[r for r in rows if (r["af"],r["op"]) in unique]
-    la,lo=_unique_pairs(league_rows,"af_liga","op_liga")
+    # Conflicts in any stored observation veto a league hypothesis, even if
+    # the fixture itself was later quarantined.
+    la,lo=_unique_pairs(rows,"af_liga","op_liga")
     groups=defaultdict(list)
     for r in evidence: groups[(r["af_liga"],r["op_liga"])].append(r)
     review=[]
@@ -120,19 +119,20 @@ def _stats(db):
     # Team evidence scoped to the league pair: never merge team IDs or
     # transfer aliases to another league, sex or age category.
     teams=defaultdict(list)
-    for r in league_rows:
+    for r in rows:
         scope=(r["af_liga"],r["op_liga"],r["category"])
         for side in ("home","away"):
             if r["op_"+side]:
                 teams[scope].append((r["af_"+side],r["op_"+side],r["af"],r["day"],
                                      r["af_hname" if side=="home" else "af_aname"],
-                                     r["op_hname" if side=="home" else "op_aname"]))
+                                     r["op_hname" if side=="home" else "op_aname"],(r["af"],r["op"]) in unique))
     team_review=team_conflict=0
     for scope,tt in teams.items():
         ta,to=defaultdict(set),defaultdict(set)
         pairs=defaultdict(dict)
-        for a,o,f,d,an,on in sorted(tt,key=lambda t:t[3]):
-            ta[a].add(o);to[o].add(a);pairs[(a,o)].setdefault(f,d)
+        for a,o,f,d,an,on,eligible in sorted(tt,key=lambda t:t[3]):
+            ta[a].add(o);to[o].add(a)
+            if eligible: pairs[(a,o)].setdefault(f,d)
         team_conflict+=sum(len(v)>1 for v in ta.values())+sum(len(v)>1 for v in to.values())
         if len(la[scope[0]])!=1 or len(lo[scope[1]])!=1: continue
         for (a,o),events in pairs.items():
@@ -160,7 +160,7 @@ def _report(db):
         "⚠️ Evidência de catálogo, não identidade comprovada; nenhum mapeamento aprovado."]
     for a,o,n,d,e in s["review"][:10]:
         lines.append(f"• AF {a} ↔ OP {o}: {n} jogos | {d} dias | {e} exatos")
-    if s["observations"]>=CAP: lines.append("⛔ Limite de armazenamento atingido; recolha suspensa.")
+    if s["observations"]>=CAP or db.execute("SELECT 1 FROM meta WHERE k='cap_reached'").fetchone(): lines.append("⛔ Limite de armazenamento atingido; recolha suspensa.")
     return "\n".join(lines)
 
 def relatorio_mapa(path):
@@ -173,6 +173,7 @@ def devido_mapa(path,now):
     if not Path(path).is_file(): return False
     with closing(_db(path)) as db:
         return (_version(db)==VERSION and
+            not db.execute("SELECT 1 FROM meta WHERE k='cap_reached'").fetchone() and
             db.execute("SELECT count(*) FROM observations").fetchone()[0]<CAP and
             not db.execute("SELECT 1 FROM runs WHERE day=?",(now.date().isoformat(),)).fetchone())
 
@@ -186,7 +187,7 @@ def executar_mapa(path,odds,permite,ativar=False,agora=None,sessao=None):
             if ativar:
                 with db: db.execute("INSERT OR IGNORE INTO meta VALUES('version',?)",(VERSION,))
             if _version(db)!=VERSION: return "⛔ Base M1 incompatível."
-            if db.execute("SELECT count(*) FROM observations").fetchone()[0]>=CAP: return _report(db)
+            if db.execute("SELECT count(*) FROM observations").fetchone()[0]>=CAP or db.execute("SELECT 1 FROM meta WHERE k='cap_reached'").fetchone(): return _report(db)
             dia=now.date().isoformat()
             with db:
                 c=db.execute("INSERT OR IGNORE INTO runs(day,state) VALUES(?,'running')",(dia,))
@@ -195,6 +196,7 @@ def executar_mapa(path,odds,permite,ativar=False,agora=None,sessao=None):
                 rows,rejected=_safe_pairs(jogos,fixtures,stamp,alvo,ids_af)
                 before=db.execute("SELECT count(*) FROM observations").fetchone()[0]
                 if before+len(rows)>CAP:
+                    with db: db.execute("INSERT OR IGNORE INTO meta VALUES('cap_reached','1')")
                     return ["⛔ Limite de armazenamento; ronda não gravada."]
                 with db:
                     db.executemany("INSERT OR IGNORE INTO observations VALUES("+",".join("?" for _ in range(21))+")",rows)
