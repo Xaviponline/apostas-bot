@@ -233,11 +233,14 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             agora = datetime.now(TZ_PORTUGAL)
             f1 = root / "af_f1_shadow.sqlite3"
             painel = root / "af_p1_shadow.sqlite3"
-            from api_football_panel_auto_shadow import step as p2_step
-            for resposta in p2_step(root / "af_p2_shadow.sqlite3", root / "af_h_shadow.sqlite3",
-                                    painel, root / "af_b1_shadow.sqlite3", f1,
-                                    self.odds, self._quota_permite_captura, prioridade, now=agora):
-                self.enviar_mensagem(self.chat_id, resposta)
+            try:
+                from api_football_panel_auto_shadow import step as p2_step
+                for resposta in p2_step(root / "af_p2_shadow.sqlite3", root / "af_h_shadow.sqlite3",
+                                        painel, root / "af_b1_shadow.sqlite3", f1,
+                                        self.odds, self._quota_permite_captura, prioridade, now=agora):
+                    self.enviar_mensagem(self.chat_id, resposta)
+            except Exception:
+                logging.warning("AF_P2_SHADOW | automação indisponível; F1/A2 continuam independentes")
             agora = datetime.now(TZ_PORTUGAL)
             if f1_due(f1, painel, agora):
                 resposta = f1_run(f1, painel, root / "af_b1_shadow.sqlite3", self.odds, self._quota_permite_captura, prioridade, agora=agora)
