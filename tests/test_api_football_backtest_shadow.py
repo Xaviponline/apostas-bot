@@ -90,6 +90,7 @@ class GapTests(unittest.TestCase):
         bot=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
         bot.username=None
         bot.enviar_mensagem=Mock()
+        bot._iniciar_af_shadow=lambda chat,nome,funcao:bot.enviar_mensagem(chat,funcao())
         bot.odds=Mock()
         bot._quota_permite_captura=Mock()
         bot._e_owner_admin=Mock(side_effect=lambda cid,uid: cid==45 and uid==45)
