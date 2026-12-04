@@ -110,7 +110,7 @@ def _target_match(target,meta,label,j):
     if target=="Vitória Fora":return name in {"2","away",_normalizar(j["fora"])}
     return False
 
-def _inspect(data,j,i,now,catalog):
+def _inspect(data,j,i,now,catalog,diagnostic=False):
     counts=Counter();families=set();targets=defaultdict(list)
     def result(state):
         available={t for t,v in targets.items() if len(v)==1}
@@ -131,7 +131,11 @@ def _inspect(data,j,i,now,catalog):
     if now.timestamp()>=j["timestamp"]:return result("jogo já iniciado")
     if not data.get("startTime"):counts["hora apenas catálogo"]+=1
     books=data.get("bookmakerOdds")
-    if not isinstance(books,dict):return result("estrutura desconhecida")
+    if not isinstance(books,dict):
+        if diagnostic:
+            from api_football_market_diag_shadow import missing_books
+            return result(missing_books(data))
+        return result("estrutura desconhecida")
     if "betano.pt" not in books:return result("Betano ausente")
     book=books["betano.pt"]
     if not isinstance(book,dict):return result("estrutura Betano desconhecida")
@@ -169,7 +173,7 @@ def _inspect(data,j,i,now,catalog):
             else:families.add(_familia_mercado(meta["name"]))
     return result("ativo recente" if counts["recentes"] else "ativo sem frescura comprovada" if counts["preços ativos"] else "sem preço ativo explícito")
 
-def auditar(jogos,fixtures,now,alvo,ids_af,odds,permite,clock=None,mono=None):
+def auditar(jogos,fixtures,now,alvo,ids_af,odds,permite,clock=None,mono=None,b2_db=None):
     clock=clock or (lambda:datetime.now(TZ));mono=mono or monotonic
     start=mono()
     selected,eligible,base,rejected,blocked=_sample(jogos,fixtures,now,alvo,ids_af)
@@ -177,6 +181,10 @@ def auditar(jogos,fixtures,now,alvo,ids_af,odds,permite,clock=None,mono=None):
            f"🔗 Elegíveis para amostra {len(eligible)} | selecionados {len(selected)}/{CAP} | rejeições adicionais {rejected}",
            "🚫 Fora da amostra: "+(", ".join(f"{k}: {v}" for k,v in sorted(blocked.items())) or "nenhum"),
            "📊 Flags genéricos elegíveis: "+", ".join(f"{k} {sum(_flag(i)==k for j,i in eligible)}" for k in FLAGS)]
+    if b2_db is not None:
+        from api_football_market_diag_shadow import report_category
+        evidence,_=_safe_pairs(jogos,fixtures,now,alvo,ids_af)
+        lines.append(report_category(jogos,fixtures,evidence))
     if not selected:return lines+["⚠️ Sem amostra elegível; zero pedidos de preços."]
     if getattr(odds,"papi_bookmaker",None)!="betano.pt":return lines+["⛔ Fonte não configurada para Betano PT."]
     catalog={};ctx=getattr(odds,"contexto_operacao",None);market_calls=0
@@ -187,11 +195,27 @@ def auditar(jogos,fixtures,now,alvo,ids_af,odds,permite,clock=None,mono=None):
         market_calls=1
         try:
             with (ctx("MANUAL") if callable(ctx) else nullcontext()):
-                catalog=_catalog(odds._get_papi("/markets",{"language":"en"}))
+                if b2_db is None:
+                    catalog=_catalog(odds._get_papi("/markets",{"language":"en"}))
+                else:
+                    from api_football_market_diag_shadow import parse,store_cache,load_cache
+                    raw=odds._get_papi("/markets",{"language":"en","sportId":10})
+                    catalog,form,stats=parse(raw)
+                    lines.append("🧪 /markets sportId=10: "+form)
+                    lines.append("📋 Linhas "+str(stats["rows"])+" | futebol "+str(stats["football"])+" | outros "+str(stats["other sport"])+" | sem sportId "+str(stats["missing sport"])+" | inválidas "+str(stats["invalid"]+stats["invalid outcomes"])+" | IDs duplicados "+str(stats["duplicates"])+" | acima do limite "+str(stats["limit"]))
+                    if catalog:
+                        store_cache(b2_db,clock(),catalog)
+                        lines.append("💾 Metadados validados nesta ronda, cache B2 atualizada.")
+                    else:
+                        catalog,age=load_cache(b2_db,clock())
+                        if catalog:
+                            lines.append(f"⚠️ Resposta sem catálogo utilizável; cache B2 validada há {age/3600:.1f}h (≤24h), não confirma atualização atual.")
+                        else:
+                            lines.append("⚠️ Sem cache B2 válida; nenhuma tradução presumida.")
         except Exception as exc:
             return lines+["⚠️ Catálogo /markets falhou ("+OddsBetano._motivo_excecao(exc)+"); /markets tentado 1, /odds 0; sem repetição."]
     else:return lines+["⛔ Reserva CLV/quota: auditoria suspensa."]
-    lines.append(f"📚 Catálogo de mercados: {len(catalog)} IDs traduzidos (pedido independente).")
+    lines.append(f"📚 Catálogo de mercados: {len(catalog)} IDs traduzidos ("+("metadados B2" if b2_db is not None else "pedido independente")+").")
     if not catalog:lines.append("⚠️ Tradução indisponível: zero seleções identificadas não prova ausência de mercados.")
     states=Counter();counts=Counter();families=Counter();active=Counter();fresh=Counter();ambiguous=Counter()
     flags=defaultdict(Counter);leagues=defaultdict(Counter);attempted=0;stop=""
@@ -206,7 +230,7 @@ def auditar(jogos,fixtures,now,alvo,ids_af,odds,permite,clock=None,mono=None):
         try:
             with (ctx("MANUAL") if callable(ctx) else nullcontext()):
                 data=odds._get_papi("/odds",{"fixtureId":str(i["fixtureId"]),"bookmakers":"betano.pt","oddsFormat":"decimal","language":"en","verbosity":3})
-            state,c,f,a,r,amb=_inspect(data,j,i,clock(),catalog)
+            state,c,f,a,r,amb=_inspect(data,j,i,clock(),catalog,diagnostic=b2_db is not None)
         except Exception as exc:
             state="erro de consulta ("+OddsBetano._motivo_excecao(exc)+")"
             states[state]+=1;flags[_flag(i)][state]+=1;leagues[(j["liga_codigo"],j["liga"])][state]+=1
@@ -232,21 +256,26 @@ def auditar(jogos,fixtures,now,alvo,ids_af,odds,permite,clock=None,mono=None):
                   "🔒 Sem preços guardados/publicados, picks ou associações; quota técnica mantida. Transporte pode repetir HTTP 429; limite temporal entre pedidos."])
     return lines
 
-def executar_b1(path,odds,permite,agora=None,sessao=None,clock=None):
+def executar_b1(path,odds,permite,agora=None,sessao=None,clock=None,b2=False):
     now=agora or datetime.now(TZ)
     if now.utcoffset() is None:return "⛔ Data sem fuso."
     now=now.astimezone(TZ);day=now.date().isoformat()
     try:
         with closing(sqlite3.connect(str(path),timeout=5)) as db:
             with db:
-                db.execute("CREATE TABLE IF NOT EXISTS b1_runs(day TEXT PRIMARY KEY,report TEXT)")
-                c=db.execute("INSERT OR IGNORE INTO b1_runs VALUES(?,NULL)",(day,))
+                table="b2_runs" if b2 else "b1_runs"
+                db.execute(f"CREATE TABLE IF NOT EXISTS {table}(day TEXT PRIMARY KEY,report TEXT)")
+                if b2:
+                    from api_football_market_diag_shadow import cache_schema
+                    cache_schema(db)
+                c=db.execute(f"INSERT OR IGNORE INTO {table} VALUES(?,NULL)",(day,))
             if c.rowcount!=1:
-                r=db.execute("SELECT report FROM b1_runs WHERE day=?",(day,)).fetchone()
-                return "ℹ️ B1 já tentado hoje; zero novos pedidos.\n"+(r[0] or "Ronda interrompida; sem nova tentativa hoje.")
+                r=db.execute(f"SELECT report FROM {table} WHERE day=?",(day,)).fetchone()
+                return ("ℹ️ B2" if b2 else "ℹ️ B1")+" já tentado hoje; zero novos pedidos.\n"+(r[0] or "Ronda interrompida; sem nova tentativa hoje.")
             result=relatorio_identidade_shadow(odds,permite,agora=now,sessao=sessao,
-                auditoria=lambda j,i,n,a,ids:auditar(j,i,n,a,ids,odds,permite,clock=clock))
-            with db:db.execute("UPDATE b1_runs SET report=? WHERE day=?",(result,day))
+                auditoria=lambda j,i,n,a,ids:auditar(j,i,n,a,ids,odds,permite,clock=clock,b2_db=db if b2 else None))
+            if b2:result=result.replace("BETANO B1 SHADOW","BETANO B2 SHADOW",1)
+            with db:db.execute(f"UPDATE {table} SET report=? WHERE day=?",(result,day))
             return result
     except Exception as exc:
         logging.warning("AF_B1_SHADOW | falha tipo=%s",type(exc).__name__)
