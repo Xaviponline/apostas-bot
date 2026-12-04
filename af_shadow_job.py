@@ -1,6 +1,7 @@
 """Single in-process worker for independent AF-only diagnostics.
 
-Worker never touches Telegram, OddsPapi, official state, or files. The polling
+Worker never touches Telegram, OddsPapi or official state. H cohort jobs may
+write only their dedicated SQLite database. The polling
 thread acknowledges commands, drains the result and handles all Telegram I/O.
 A deploy can interrupt a diagnostic; no queued work is persisted or replayed.
 """
