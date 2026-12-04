@@ -77,6 +77,9 @@ def _guardar(db,j,probs,now,alvo):
     if (j["status"]!="NS" or _dia(j)!=alvo or
         j["timestamp"]-now.timestamp()<MIN_LEAD or j["liga_codigo"] not in UNIVERSO):
         return False
+    if set(probs)!=set(MODELS) or not all(
+        len(p)==7 and all(type(x) in (float,int) and 0<=x<=1 for x in p) for p in probs.values()):
+        return False
     if db.execute("SELECT count(*) FROM predictions").fetchone()[0]>=CAP:
         return False
     with db:
@@ -151,6 +154,16 @@ def _resumo(db,now):
     linhas.append("🔒 Sem odds, picks, ROI, CLV ou alterações V1.2–V1.4.")
     return "\n".join(linhas)
 
+def devido_h(path,now):
+    if not Path(path).is_file(): return False
+    with closing(_connect(path)) as db:
+        if _get(db,"version")!=VERSION: return False
+        start=datetime.fromisoformat(_get(db,"start")).date()
+        if db.execute("SELECT 1 FROM runs WHERE day=?",(now.date().isoformat(),)).fetchone():
+            return False
+        c,n=_counts(db)
+        return bool(c["pending"] or (not _objetivo(db,start,now) and n<CAP))
+
 def relatorio_h(path,agora=None):
     if not Path(path).is_file():
         return "ℹ️ Coorte H ainda não ativada. Usa /api_football_h_iniciar."
@@ -212,7 +225,11 @@ def executar_h(path,ativar=False,agora=None,sessao=None,clock=None):
             if err:
                 erros["liquidação "+err]+=1
                 return finalizar()
-            liquidados+=_liquidar(db,raw.get("response"),clock(),day)
+            resposta=raw.get("response")
+            if not isinstance(resposta,list) or len(resposta)>10000:
+                erros["liquidação inválida"]+=1
+                return finalizar()
+            liquidados+=_liquidar(db,resposta,clock(),day)
         # Exclude old unresolved outcomes only after their pending dates received
         # at least one post-expiry attempt. Never silently call them losses.
         with db:
