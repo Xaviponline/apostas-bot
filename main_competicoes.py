@@ -208,6 +208,32 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._avisar_resultados_owner_se_devido()
         self._scout_auto_se_devido()
         self._fonte_alt_auto_se_devido()
+        self._h_auto_se_devido()
+
+    def _h_shadow_path(self):
+        caminho = getattr(getattr(self, "previsoes", None), "path", None)
+        return Path(caminho).parent / "af_h_shadow.sqlite3" if caminho else None
+
+    def _h_auto_se_devido(self):
+        """Opt-in via owner command; separate SQLite, no OddsPapi."""
+        try:
+            if not getattr(self, "owner_id", None) or not getattr(self, "chat_id", None):
+                return
+            agora = datetime.now(TZ_PORTUGAL)
+            if agora.hour < 21 or self._af_shadow_ocupado():
+                return
+            atual = time.monotonic()
+            if atual < getattr(self, "_h_next_check", 0):
+                return
+            self._h_next_check = atual + 900
+            path = self._h_shadow_path()
+            if path is None or not path.is_file():
+                return
+            from api_football_h_coorte import devido_h, executar_h
+            if devido_h(path, agora):
+                self._iniciar_af_shadow(self.chat_id, "Coorte H automática", lambda: executar_h(path))
+        except Exception:
+            logging.warning("AF_H_SHADOW | ronda automática indisponível; produção intacta")
 
     def _fonte_alt_auto_se_devido(self):
         """Uma ronda SHADOW por dia, sem alterar pipeline de apostas."""
@@ -2332,6 +2358,26 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     "O histórico e a V1.2 não foram alterados."
                 )
             self.enviar_mensagem(chat_id, resposta)
+            return
+
+        if comando in {"/api_football_h_iniciar", "/api_football_h_status"}:
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: " + comando + " (sem argumentos).")
+                return
+            path = self._h_shadow_path()
+            if path is None:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível. Coorte H não iniciada.")
+                return
+            from api_football_h_coorte import executar_h, relatorio_h
+            if comando == "/api_football_h_iniciar":
+                self._iniciar_af_shadow(chat_id, "Coorte H", lambda: executar_h(path, ativar=True))
+            else:
+                try:
+                    self.enviar_mensagem(chat_id, relatorio_h(path))
+                except (OSError, RuntimeError, ValueError, TypeError):
+                    self.enviar_mensagem(chat_id, "⚠️ Estado H indisponível. Sem alterações oficiais.")
             return
 
         if comando == "/api_football_forca_shadow":
