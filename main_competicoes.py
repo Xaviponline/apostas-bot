@@ -2376,7 +2376,7 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             else:
                 try:
                     self.enviar_mensagem(chat_id, relatorio_h(path))
-                except (OSError, RuntimeError, ValueError, TypeError):
+                except Exception:
                     self.enviar_mensagem(chat_id, "⚠️ Estado H indisponível. Sem alterações oficiais.")
             return
 
