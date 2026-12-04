@@ -210,6 +210,41 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._fonte_alt_auto_se_devido()
         self._h_auto_se_devido()
         self._mapa_auto_se_devido()
+        self._a2_f1_auto_se_devido()
+
+    def _a2_f1_auto_se_devido(self):
+        """Opt-in research only, serialized after official tasks."""
+        try:
+            if not getattr(self, "owner_id", None) or not getattr(self, "chat_id", None) or self._af_shadow_ocupado():
+                return
+            atual = time.monotonic()
+            if atual < getattr(self, "_a2_f1_next_check", 0):
+                return
+            self._a2_f1_next_check = atual + 900
+            root = self._h_shadow_path()
+            if root is None:
+                return
+            root = root.parent
+            prioridade = lambda: bool(self._selecoes_clv_proximas() or self._selecoes_clv_proximas(tardio=True))
+            if prioridade():
+                return
+            from api_football_freshness_shadow import due as f1_due, run as f1_run
+            from api_football_alias_evidence_shadow import due as a2_due, run as a2_run
+            agora = datetime.now(TZ_PORTUGAL)
+            f1 = root / "af_f1_shadow.sqlite3"
+            painel = root / "af_p1_shadow.sqlite3"
+            if f1_due(f1, painel, agora):
+                resposta = f1_run(f1, painel, root / "af_b1_shadow.sqlite3", self.odds, self._quota_permite_captura, prioridade, agora=agora)
+                if not resposta.startswith(("⚠️", "⛔", "ℹ️")):
+                    self.enviar_mensagem(self.chat_id, resposta)
+            agora = datetime.now(TZ_PORTUGAL)
+            a2 = root / "af_a2_shadow.sqlite3"
+            if agora.hour >= 22 and not prioridade() and a2_due(a2, agora):
+                resposta = a2_run(a2, root / "af_mapa_shadow.sqlite3", self.odds, self._quota_permite_captura, prioridade, agora=agora)
+                if not resposta.startswith(("⚠️", "⛔", "ℹ️")):
+                    self.enviar_mensagem(self.chat_id, resposta)
+        except Exception:
+            logging.warning("AF_A2_F1_SHADOW | ronda automática indisponível; produção intacta")
 
     def _mapa_shadow_path(self):
         caminho = getattr(getattr(self, "previsoes", None), "path", None)
@@ -2384,6 +2419,32 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     "Não foi possível executar a Shadow Top 5. "
                     "O histórico e a V1.2 não foram alterados."
                 )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
+        if comando in {"/api_football_a2_iniciar", "/api_football_a2_status", "/api_football_f1_iniciar", "/api_football_f1_status"}:
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: " + comando + " (sem argumentos).")
+                return
+            hpath = self._h_shadow_path()
+            if hpath is None:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível.")
+                return
+            root = hpath.parent
+            prioridade = lambda: bool(self._selecoes_clv_proximas() or self._selecoes_clv_proximas(tardio=True))
+            if comando.endswith("_iniciar") and self._af_shadow_ocupado():
+                self.enviar_mensagem(chat_id, "⏳ Teste API-Football em curso; aguarda o resultado.")
+                return
+            if "_a2_" in comando:
+                from api_football_alias_evidence_shadow import run, status
+                path = root / "af_a2_shadow.sqlite3"
+                resposta = status(path) if comando.endswith("_status") else run(path, root / "af_mapa_shadow.sqlite3", self.odds, self._quota_permite_captura, prioridade, activate=True)
+            else:
+                from api_football_freshness_shadow import run, status
+                path = root / "af_f1_shadow.sqlite3"
+                resposta = status(path) if comando.endswith("_status") else run(path, root / "af_p1_shadow.sqlite3", root / "af_b1_shadow.sqlite3", self.odds, self._quota_permite_captura, prioridade, activate=True)
             self.enviar_mensagem(chat_id, resposta)
             return
 
