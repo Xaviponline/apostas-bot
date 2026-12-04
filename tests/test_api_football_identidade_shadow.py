@@ -164,4 +164,4 @@ class IdentityAuditTests(unittest.TestCase):
             audit.assert_not_called()
             bot.processar_comando(45,"/api_football_identidade_shadow",user_id=45)
             audit.assert_called_once()
-            bot.enviar_mensagem.assert_called_once()
+            self.assertEqual(bot.enviar_mensagem.call_count,2)
