@@ -185,8 +185,9 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=Fa
     ids_af=Counter()
     for item in raw:
         j=_fixture(item)
-        if j is not None:
-            ids_af[j["event_id"]]+=1
+        if recolher is not None and isinstance(item,dict) and isinstance(item.get("fixture"),dict):
+            fid=_inteiro(item["fixture"].get("id"))
+            if fid is not None: ids_af[fid]+=1
         if j is None or j["status"]!="NS" or j["timestamp"]<=now.timestamp():
             continue
         if datetime.fromtimestamp(j["timestamp"],timezone.utc).astimezone(TZ).date()!=alvo:
