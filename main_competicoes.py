@@ -2387,6 +2387,30 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_painel_aliases":
+            if not owner_admin:
+                return
+            if argumentos.strip().lower() not in ("", "hoje", "amanha", "amanhã"):
+                self.enviar_mensagem(chat_id, "Formato: /api_football_painel_aliases [hoje|amanha]")
+                return
+            hpath = self._h_shadow_path()
+            if hpath is None:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível.")
+                return
+            if self._af_shadow_ocupado():
+                self.enviar_mensagem(chat_id, "⏳ Teste API-Football em curso; aguarda o resultado.")
+                return
+            from api_football_painel_aliases_shadow import run
+            inicio = time.monotonic()
+            resposta = run(hpath.parent / "af_p1_aliases_shadow.sqlite3",
+                           hpath.parent / "af_p1_shadow.sqlite3",
+                           hpath.parent / "af_mapa_shadow.sqlite3",
+                           self.odds, self._quota_permite_captura,
+                           lambda: bool(self._selecoes_clv_proximas() or self._selecoes_clv_proximas(tardio=True)),
+                           argumentos.strip().lower())
+            self.enviar_mensagem(chat_id, resposta + f"\n⏱️ Tempo da consulta: {time.monotonic()-inicio:.1f}s")
+            return
+
         if comando == "/api_football_painel_lacunas":
             if not owner_admin:
                 return

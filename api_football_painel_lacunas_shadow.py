@@ -109,8 +109,8 @@ def diagnose(panel,jogos,fixtures,now,alvo,ids_af):
         "⚠️ Nova fotografia do catálogo, não reconstrução da ronda P1 anterior. Sem par/pista não prova ausência do evento; pistas não comprovam identidade.",
         "🔒 Zero /odds ou /markets; nenhuma associação aprovada, alteração de regras ou preço guardado."]
 
-def run(path,panel_path,odds,permite,prioridade,arg="",agora=None,sessao=None):
-    title="🔍 P1 — LACUNAS DE IDENTIDADE | SHADOW"
+def run(path,panel_path,odds,permite,prioridade,arg="",agora=None,sessao=None,diagnostic=None,title="🔍 P1 — LACUNAS DE IDENTIDADE | SHADOW"):
+    diagnostic=diagnostic or diagnose
     now=agora or datetime.now(TZ)
     if now.utcoffset() is None:return title+"\n⛔ Data sem fuso."
     now=now.astimezone(TZ)
@@ -133,7 +133,7 @@ def run(path,panel_path,odds,permite,prioridade,arg="",agora=None,sessao=None):
             if c.rowcount!=1:return title+"\n♻️ Ronda já reclamada."
             result=[]
             def collect(j,i,n,a,ids):
-                result.extend(diagnose(panel,j,i,n,a,ids))
+                result.extend(diagnostic(panel,j,i,n,a,ids))
                 return result
             raw=relatorio_identidade_shadow(odds,lambda op,res:not prioridade() and permite(op,max(44,res)),agora=now,sessao=sessao,recolher=collect,alvo_data=alvo)
             report="\n".join(result) if result else raw
