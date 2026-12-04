@@ -28,6 +28,9 @@ RULES={
  179:("Scotland",("Premiership","Scottish Premiership"),(("Aberdeen","Aberdeen FC"),("Dundee Utd","Dundee United"))),
  218:("Austria",("Bundesliga","Austrian Bundesliga"),(("Grazer AK","Grazer AK 1902"),)),
  41:("England",("League One","EFL League One"),(("Peterborough","Peterborough United"),)),
+ 180:("Scotland",("Championship","Scottish Championship"),(("Morton","Greenock Morton FC"),("Inverness CT","Inverness Caledonian Thistle FC"))),
+ 40:("England",("Championship","EFL Championship"),(("Bolton","Bolton Wanderers"),("Blackburn","Blackburn Rovers"))),
+ 61:("France",("Ligue 1",),(("Lille","Lille OSC"),("Auxerre","AJ Auxerre"))),
 }
 # Earlier scoped hypotheses, not confirmed mappings; union only within
 # the identical AF league and country. No change to global canon rules.
@@ -108,7 +111,7 @@ def _clues(j,index):
             found.append(i)
     return found
 
-def diagnose(panel,jogos,fixtures,now,alvo,ids_af,history):
+def diagnose(panel,jogos,fixtures,now,alvo,ids_af,history,collect=None):
     rules=_rules()
     _,eligible,base,_,_=_sample(jogos,fixtures,now,alvo,ids_af)
     safe,_=_safe_pairs(jogos,fixtures,now,alvo,ids_af)
@@ -163,6 +166,11 @@ def diagnose(panel,jogos,fixtures,now,alvo,ids_af,history):
         equal=_normalizar(j.get("liga"))==_normalizar(i.get("tournamentName")) and bool(_normalizar(j.get("liga")))
         if not equal and anchors[lid,tid]<3 and not strong:return "alias sem âncora suficiente",h,False
         return ("alias com suporte M1" if strong else "alias contextual para revisão"),h,True
+    if collect is not None:
+        for aid,i in proposals.items():
+            j=current[aid]
+            state,h,ok=assess(j,i)
+            if ok:collect(j,i,state)
     states=Counter();lines=[];potential=0
     for r in panel:
         aid=r["id"];j=current.get(aid);detail=""
