@@ -2318,6 +2318,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_identidade_shadow":
+            if not owner_admin:
+                return
+            try:
+                from api_football_identidade_shadow import relatorio_identidade_shadow
+                resposta = relatorio_identidade_shadow(self.odds, self._quota_permite_captura)
+            except (requests.RequestException, OSError, RuntimeError, ValueError,
+                    TypeError, KeyError, ArithmeticError, AttributeError):
+                resposta = (
+                    "⚠️ Auditoria de identidade SHADOW indisponível. "
+                    "Sem integração de odds ou previsões."
+                )
+            self.enviar_mensagem(chat_id, resposta)
+            return
+
         if comando == "/api_football_motor_shadow":
             if not owner_admin:
                 return
