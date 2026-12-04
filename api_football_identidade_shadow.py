@@ -136,17 +136,19 @@ def comparar_catalogos(jogos,fixtures,agora,alvo,controlado=False,pares=None):
             exemplos.append(f"{jogo['casa'][:35]} vs {jogo['fora'][:35]} | {jogo['liga'][:35]}")
     return contagem,grupos,por_classe,exemplos
 
-def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False,lacunas=False,contexto=False,escala=False,betano=False,recolher=None):
+def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False,lacunas=False,contexto=False,escala=False,betano=False,recolher=None,auditoria=None):
     """Manual owner-only handler; 1 AF calendar + 1 OddsPapi fixture lookup
     (existing transport may retry 429). Uses existing CLV quota protection.
     No price requests, model changes, snapshots or persisted ID mapping.
     """
     from api_football_motor_shadow import _fixture
-    titulo="MAPA DE EVIDÊNCIAS" if recolher is not None else "BETANO" if betano else ("ESCALA" if escala else ("CONTEXTO" if contexto else ("LACUNAS" if lacunas else ("CRUZAMENTO" if expandido else "IDENTIDADE"))))
+    titulo="BETANO B1" if auditoria is not None else "MAPA DE EVIDÊNCIAS" if recolher is not None else "BETANO" if betano else ("ESCALA" if escala else ("CONTEXTO" if contexto else ("LACUNAS" if lacunas else ("CRUZAMENTO" if expandido else "IDENTIDADE"))))
     linhas=[f"🔎 API-FOOTBALL x ODDSPAPI — {titulo} SHADOW",
             "🔒 Amostra /odds; sem picks ou associações gravadas." if betano else "🔒 Só catálogo; sem /odds, picks ou associações gravadas."]
     if recolher is not None:
         linhas[1]="🔒 Só catálogo; evidências em base SHADOW isolada, sem associações aprovadas ou /odds."
+    if auditoria is not None:
+        linhas[1]="🔒 Auditoria de disponibilidade; sem preços publicados, picks ou associações."
     now=agora or datetime.now(TZ)
     if now.utcoffset() is None:
         return "\n".join(linhas+["⛔ Data sem fuso."])
@@ -154,7 +156,7 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=Fa
     alvo=now.date()+timedelta(days=1)
     if getattr(odds,"provider",None)!="oddspapi" or not getattr(odds,"configurada",False):
         return "\n".join(linhas+["⛔ OddsPapi não configurada."])
-    if not callable(permite) or not permite("ODDS_AUTO",40 if betano else 25):
+    if not callable(permite) or not permite("ODDS_AUTO",44 if auditoria is not None else 40 if betano else 25):
         return "\n".join(linhas+["⛔ Reserva de quota/CLV: consulta suspensa."])
     chave=_config(os.environ.get("API_FOOTBALL_KEY"))
     if not chave:
@@ -185,14 +187,14 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=Fa
     ids_af=Counter()
     for item in raw:
         j=_fixture(item)
-        if recolher is not None and isinstance(item,dict) and isinstance(item.get("fixture"),dict):
+        if (recolher is not None or auditoria is not None) and isinstance(item,dict) and isinstance(item.get("fixture"),dict):
             fid=_inteiro(item["fixture"].get("id"))
             if fid is not None: ids_af[fid]+=1
         if j is None or j["status"]!="NS" or j["timestamp"]<=now.timestamp():
             continue
         if datetime.fromtimestamp(j["timestamp"],timezone.utc).astimezone(TZ).date()!=alvo:
             continue
-        if j["event_ref"] in vistos and recolher is None:
+        if j["event_ref"] in vistos and recolher is None and auditoria is None:
             continue
         vistos.add(j["event_ref"])
         jogos.append(j)
@@ -210,6 +212,8 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=Fa
         return "\n".join(linhas+["⚠️ Catálogo OddsPapi indisponível. Sem conclusão de cobertura."])
     if not isinstance(fixtures,list) or len(fixtures)>20000:
         return "\n".join(linhas+["⛔ Catálogo OddsPapi inválido."])
+    if auditoria is not None:
+        return "\n".join(linhas+auditoria(jogos,fixtures,now,alvo,ids_af))
     if recolher is not None:
         return "\n".join(linhas+recolher(jogos,fixtures,now,alvo,ids_af))
     if escala or betano:
