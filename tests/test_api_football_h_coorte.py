@@ -97,6 +97,55 @@ class CohortTests(unittest.TestCase):
         self.assertTrue(devido_h(self.path,NOW+timedelta(days=1)))
         self.assertNotIn("never_echo",out)
 
+    def test_real_model_end_to_end_and_settlement(self):
+        # Exercise the actual archive fit, calibration, capture and FT
+        # settlement without mocking the mathematical model.
+        history=[raw(i=1000+i,ko=NOW-timedelta(days=60-i),
+                     status="FT",gh=i%4,ga=(i+1)%3,
+                     home=1 if i%2 else 2,away=2 if i%2 else 1)
+                 for i in range(60)]
+        status={"response":{"subscription":{"active":True,"plan":"pro"},
+                            "requests":{"current":1,"limit_day":7500}}}
+        with patch.dict("os.environ",{"API_FOOTBALL_KEY":"never_echo"}),patch(
+            "api_football_h_coorte._pedir",side_effect=[
+                (status,None),({"response":[raw()]},None),
+                ({"response":history},None),
+                (status,None),({"response":[raw(status="FT",gh=2,ga=1)]},None),
+                ({"response":[]},None)]) as call:
+            out=executar_h(self.path,True,NOW,Mock(),clock=lambda:NOW)
+            self.assertIn("novos registos: 1",out)
+            later=NOW+timedelta(days=2)
+            out=executar_h(self.path,False,later,Mock(),clock=lambda:later)
+            self.assertIn("novas liquidações: 1",out)
+            self.assertIn("Brier / LogLoss",out)
+            self.assertEqual(call.call_count,6)
+        with closing(_connect(self.path)) as db:
+            self.assertEqual(_counts(db)[0]["settled"],1)
+
+    def test_manual_retry_partial_is_bounded_and_preserves_rows(self):
+        status={"response":{"subscription":{"active":True,"plan":"pro"},
+                            "requests":{"current":1,"limit_day":7500}}}
+        with patch.dict("os.environ",{"API_FOOTBALL_KEY":"never_echo"}),patch(
+            "api_football_h_coorte._pedir",side_effect=[
+                (status,None),(None,"falha na ligação/resposta"),
+                (status,None),({"response":[raw()]},None),({"response":[]},None)
+            ]) as call,patch("api_football_h_coorte.prever",return_value=PROBS):
+            out=executar_h(self.path,True,NOW,Mock(),clock=lambda:NOW)
+            self.assertIn("calendário falha",out)
+            out=executar_h(self.path,True,NOW,Mock(),clock=lambda:NOW)
+            self.assertIn("novos registos: 1",out)
+            out=executar_h(self.path,True,NOW,Mock(),clock=lambda:NOW)
+            self.assertIn("já tentada",out)
+            self.assertEqual(call.call_count,5)
+
+    def test_runtime_error_returns_safe_reason(self):
+        with patch("api_football_h_coorte._pedir",side_effect=RuntimeError("secret-value")),patch.dict(
+            "os.environ",{"API_FOOTBALL_KEY":"never_echo"}):
+            out=executar_h(self.path,True,NOW,Mock(),clock=lambda:NOW)
+        self.assertIn("RuntimeError",out)
+        self.assertNotIn("secret-value",out)
+        self.assertTrue(self.path.exists())
+
     def test_quota_fail_closed(self):
         status={"response":{"subscription":{"active":True,"plan":"pro"},"requests":{"current":7499,"limit_day":7500}}}
         with patch.dict("os.environ",{"API_FOOTBALL_KEY":"never_echo"}),patch(
