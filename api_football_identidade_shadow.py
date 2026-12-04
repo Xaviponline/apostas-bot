@@ -136,13 +136,14 @@ def comparar_catalogos(jogos,fixtures,agora,alvo,controlado=False,pares=None):
             exemplos.append(f"{jogo['casa'][:35]} vs {jogo['fora'][:35]} | {jogo['liga'][:35]}")
     return contagem,grupos,por_classe,exemplos
 
-def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False):
+def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False,lacunas=False):
     """Manual owner-only handler; 1 AF calendar + 1 OddsPapi fixture lookup
     (existing transport may retry 429). Uses existing CLV quota protection.
     No price requests, model changes, snapshots or persisted ID mapping.
     """
     from api_football_motor_shadow import _fixture
-    linhas=["🔎 API-FOOTBALL x ODDSPAPI — CRUZAMENTO SHADOW" if expandido else "🔎 API-FOOTBALL x ODDSPAPI — IDENTIDADE SHADOW",
+    titulo="LACUNAS" if lacunas else ("CRUZAMENTO" if expandido else "IDENTIDADE")
+    linhas=[f"🔎 API-FOOTBALL x ODDSPAPI — {titulo} SHADOW",
             "🔒 Só catálogo; sem /odds, picks ou associações gravadas."]
     now=agora or datetime.now(TZ)
     if now.utcoffset() is None:
@@ -203,6 +204,8 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=Fa
         return "\n".join(linhas+["⚠️ Catálogo OddsPapi indisponível. Sem conclusão de cobertura."])
     if not isinstance(fixtures,list) or len(fixtures)>20000:
         return "\n".join(linhas+["⛔ Catálogo OddsPapi inválido."])
+    if lacunas:
+        return "\n".join(linhas+_relatorio_lacunas(jogos,fixtures,now,alvo))
     if expandido:
         return "\n".join(linhas+_relatorio_cruzamento(jogos,fixtures,now,alvo,sessao,chave,lim-used-1))
     c,g,p,e=comparar_catalogos(jogos,fixtures,now,alvo)
@@ -314,4 +317,93 @@ def _relatorio_cruzamento(jogos,fixtures,now,alvo,sessao,chave,quota_restante):
         "⚠️ hasOdds genérico não comprova Betano PT; não foram consultados preços.",
         "🔒 Sem persistência, calibração, picks ou alterações V1.2–V1.4.",
     ])
+    return linhas
+
+
+def _relatorio_lacunas(jogos,fixtures,now,alvo):
+    """Diagnostic hints only: exactly one corresponding side and kickoff.
+    No fuzzy matches, automatic aliases, persisted mappings or price queries.
+    """
+    def curto(s,n=35):
+        return " ".join(str(s or "").split())[:n]
+    pares=[]
+    c,_,_,_=comparar_catalogos(jogos,fixtures,now,alvo,controlado=True,pares=pares)
+    resolvidos={j["event_ref"] for j,_ in pares}
+    usados={str(i["fixtureId"]).strip() for _,i in pares}
+    indice=defaultdict(list)
+    ids=Counter()
+    for i in fixtures:
+        if not isinstance(i,dict):
+            continue
+        fid=str(i.get("fixtureId") or "").strip()
+        par=_par_controlado(i.get("participant1Name"),i.get("participant2Name"))
+        if not fid or par is None:
+            continue
+        try:
+            dt=datetime.fromisoformat(str(i.get("startTime") or "").replace("Z","+00:00"))
+            if dt.utcoffset() is None or dt<=now or dt.astimezone(TZ).date()!=alvo:
+                continue
+        except (ValueError,TypeError,OverflowError):
+            continue
+        ids[fid]+=1
+        indice[(0,par[0],par[2])].append(i)
+        indice[(1,par[1],par[3])].append(i)
+    estados=Counter()
+    classes=Counter()
+    pistas=[]
+    for j in jogos:
+        if j["event_ref"] in resolvidos:
+            continue
+        par=_par_controlado(j.get("casa"),j.get("fora"))
+        cand={}
+        if par is not None:
+            for lado in (0,1):
+                for i in indice.get((lado,par[lado],par[lado+2]),[]):
+                    fid=str(i["fixtureId"]).strip()
+                    outro=_par_controlado(i.get("participant1Name"),i.get("participant2Name"))
+                    if outro is None or sum(par[k]==outro[k] for k in (0,1))!=1:
+                        continue
+                    if par[2:]!=outro[2:] or _contexto_incompativel(j,i):
+                        continue
+                    if not verificar_hora_fixture(j["timestamp"],i.get("startTime"),exigir_hora=True)[0]:
+                        continue
+                    cand[fid]=i
+        if not cand:
+            estados["sem pista de um lado"]+=1
+        elif len(cand)!=1:
+            estados["múltiplas pistas"]+=1
+        else:
+            fid,i=next(iter(cand.items()))
+            if ids[fid]!=1 or fid in usados:
+                estados["ID duplicado/já usado"]+=1
+            else:
+                pistas.append((j,i))
+    usos=Counter(str(i["fixtureId"]).strip() for _,i in pistas)
+    unicas=[]
+    for j,i in pistas:
+        if usos[str(i["fixtureId"]).strip()]!=1:
+            estados["ID disputado"]+=1
+            continue
+        unicas.append((j,i))
+        classes[categoria(j)]+=1
+    # Label differences in existing two-side candidates, NOT verified league IDs.
+    ligas=Counter()
+    for j,i in pares:
+        a,b=_normalizar(j.get("liga")),_normalizar(i.get("tournamentName"))
+        if a and b and a!=b:
+            ligas[(j["liga_codigo"],curto(j.get("liga"),30),
+                   curto(i.get("tournamentId"),18),curto(i.get("tournamentName"),30))]+=1
+    linhas=[f"📆 {alvo} | AF {len(jogos)} | OddsPapi {len(fixtures)}",
+            f"🔗 Candidatos controlados: {len(pares)} | não resolvidos: {len(jogos)-len(resolvidos)}",
+            f"🔍 Pistas únicas (apenas uma equipa + hora): {len(unicas)}",
+            "🚫 "+", ".join(f"{k}: {v}" for k,v in sorted(estados.items())),
+            "📊 Pistas por classe: "+", ".join(f"{k} {classes[k]}" for k in ORDEM),
+            "📌 Exemplos para revisão manual (NÃO correspondências):"]
+    for j,i in sorted(unicas,key=lambda p:(ORDEM[categoria(p[0])],p[0]["timestamp"]))[:6]:
+        linhas.append(f"• {curto(j['casa'],25)} / {curto(j['fora'],25)} ↔ {curto(i.get('participant1Name'),25)} / {curto(i.get('participant2Name'),25)}")
+    linhas.append("🏆 Nomes de liga diferentes nos candidatos de duas equipas:")
+    for (lid,a,oid,b),n in ligas.most_common(6):
+        linhas.append(f"• AF {lid} {a} ↔ OP {oid} {b}: {n}")
+    linhas.extend(["⚠️ Pista única não comprova identidade; não altera aliases nem liga IDs.",
+                   "🔒 Só catálogo; sem históricos, odds ou gravação."])
     return linhas
