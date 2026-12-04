@@ -78,6 +78,7 @@ def _evidence(rows,j,i):
     for r in rows:af[r["af"]].add(r["op"]);op[r["op"]].add(r["af"])
     league=[r for r in rows if r["af_liga"]==lid and r["op_liga"]==tid and r["af"]!=aid and
             len(af[r["af"]])==len(op[r["op"]])==1]
+    league_keys={(r["af"],r["op"]) for r in league}
     support=[]
     for a,o in ((j["casa_id"],_id(i.get("participant1Id"))),(j["fora_id"],_id(i.get("participant2Id")))):
         if not o:return "IDs equipas OP ausentes",False,False
@@ -87,7 +88,7 @@ def _evidence(rows,j,i):
             for side in ("home","away"):
                 x,y=r["af_"+side],r["op_"+side]
                 if y and ((x==a and y!=o) or (y==o and x!=a)):return "conflito M1 equipa",True,False
-                if x==a and y==o and r in league:
+                if x==a and y==o and (r["af"],r["op"]) in league_keys:
                     events.setdefault(r["af"],r["day"])
         support.append((len(events),len(set(events.values()))))
     unique={r["af"]:r for r in league}
