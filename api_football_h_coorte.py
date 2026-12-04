@@ -74,7 +74,7 @@ def _objetivo(db,start,now):
     return c["settled"]>=GOAL and (now.date()-start).days>=MIN_DAYS
 
 def _guardar(db,j,probs,now,alvo):
-    if (j["status"]!="NS" or _dia(j)!=alvo or
+    if (j["status"]!="NS" or _dia(j)!=alvo or now.date()+timedelta(days=1)!=alvo or
         j["timestamp"]-now.timestamp()<MIN_LEAD or j["liga_codigo"] not in UNIVERSO):
         return False
     if set(probs)!=set(MODELS) or not all(
@@ -130,10 +130,12 @@ def _resumo(db,now):
     dias=db.execute("SELECT count(DISTINCT day) FROM predictions").fetchone()[0]
     ligas=db.execute("SELECT count(DISTINCT liga) FROM predictions").fetchone()[0]
     estados=Counter({r[0]:r[1] for r in db.execute("SELECT state,count(*) FROM runs GROUP BY state")})
+    pcounts=[json.loads(r[0]) for r in db.execute("SELECT p FROM params")]
     linhas=[f"📊 MODELO {VERSION} — COORTE PROSPETIVA SHADOW",
         f"📅 Início {start} | dias decorridos {(now.date()-start).days}/{MIN_DAYS} | dias de jogos {dias}",
         f"📈 Registados {n} | liquidados {c['settled']}/{GOAL} | pendentes {c['pending']} | anulados {c['void']} | sem resultado {c['expired']}",
         f"🌍 Ligas {ligas}/30 | rondas completas {estados['complete']} | incompletas {estados['partial']+estados['running']}",
+        f"🎚️ Parâmetros congelados {len(pcounts)} | calibração com ≥30 jogos {sum(p['n_cal']>=30 for p in pcounts)}",
         "🔒 Previsões congeladas antes do jogo; parâmetros por liga/época imutáveis nesta coorte."]
     rows=[]
     for r in db.execute("SELECT probs,gh,ga FROM predictions WHERE state='settled'"):
