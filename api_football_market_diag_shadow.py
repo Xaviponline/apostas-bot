@@ -121,7 +121,7 @@ def report_category(jogos,fixtures,pairs):
 
 def missing_books(data):
     if "bookmakerOdds" not in data:
-        if data.get("hasOdds") is False:return "sem flag de odds e sem campo bookmakerOdds"
+        if data.get("hasOdds") is False:return "hasOdds=false; bookmakerOdds ausente"
         return "campo bookmakerOdds ausente"
     if data["bookmakerOdds"] is None:return "bookmakerOdds nulo"
     return "bookmakerOdds tipo inesperado"
