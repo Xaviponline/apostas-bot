@@ -44,7 +44,7 @@ class AFShadowJob:
             except Exception as exc:
                 logging.warning("AF_SHADOW | falha tipo=%s",type(exc).__name__)
                 resultado="⚠️ Teste SHADOW indisponível. Sem alterações ao modelo ou histórico oficial."
-            self._resposta=f"{resultado}\n⏱️ Tempo do teste: {monotonic()-self._inicio:.1f}s"
+            self._resposta=f"{resultado}\n⏱️ Tempo até recolha do resultado: {monotonic()-self._inicio:.1f}s"
         enviar(self._chat,self._resposta)
         self._future=None
         self._chat=self._nome=self._inicio=self._resposta=None
