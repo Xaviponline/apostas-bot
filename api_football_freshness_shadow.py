@@ -142,6 +142,7 @@ def run(path,panel_path,b2path,odds,permite,prioridade,activate=False,agora=None
                     lines.append(f"• AF {p['id']} | {MERCADOS[p['market']]} | {result}"+(f" | idade {age:.0f} min" if age is not None else ""))
                 return lines+[f"📡 /odds {calls}/{len(work)} | sem preços persistidos."]
             report=relatorio_identidade_shadow(odds,lambda op,res:not prioridade() and permite(op,max(RESERVE,res)),agora=now,sessao=sessao,recolher=cb,alvo_data=day)
+            report=report.replace("MAPA DE EVIDÊNCIAS SHADOW","F1 FRESCURA SHADOW",1).replace("🔒 Só catálogo; evidências em base SHADOW isolada, sem associações aprovadas ou /odds.","🔒 Catálogo e /odds limitados; apenas estados e idades guardados em SHADOW.",1)
             if not near:
                 with db:db.execute("UPDATE baseline SET report=? WHERE day=?",(report,key))
             return report+"\n"+status(path,now)
