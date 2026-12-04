@@ -78,8 +78,8 @@ def _normal(data,cat):
     return OddsBetano._normalizar_odds_papi(proxy,data)
 
 def _legacy_cache(odds):
-    # None means production has not fetched the catalogue in this process.
-    # Do NOT turn unknown into empty or trigger an unfiltered paid request.
+    # None is unknown, not an empty catalogue. The round may simulate the
+    # old catalogue call once if the live cache has not been initialized.
     cat=getattr(odds,"_catalogo_mercados",None)
     return cat if isinstance(cat,dict) else None
 
@@ -120,6 +120,7 @@ def compare(data,j,i,now,old,new):
                 if not _target_match(target,meta,meta.get("outcomes",{}).get(str(oid)),j):continue
                 for p in o["players"].values():
                     if not isinstance(p,dict) or p.get("active") is not True or p.get("playerName"):continue
+                    if isinstance(p.get("price"),bool):continue
                     try:price=float(p.get("price"))
                     except (ValueError,TypeError,OverflowError):continue
                     if not isfinite(price) or price<=1:continue
@@ -147,7 +148,7 @@ def run(path,cache_path,previsoes,odds,permite,prioridade,alvo="amanha",agora=No
         if not new:return "\n".join(lines+["⛔ Cache B2 sem metadados válidos (≤24h); zero pedidos."])
         old=_legacy_cache(odds)
         lines.append(f"📚 Catálogo atual em memória: {len(old) if old is not None else 'desconhecido'} | B2 validado: {len(new)} (há {age/3600:.1f}h)")
-        if old is None:lines.append("⚠️ Baseline não inicializada; não é possível medir ganho relativamente ao motor atual.")
+        if old is None:lines.append("ℹ️ Baseline não inicializada; tentativa isolada do pedido antigo, sujeita à quota.")
         with closing(sqlite3.connect(str(path),timeout=5)) as db:
             with db:db.execute("CREATE TABLE IF NOT EXISTS c1_runs(day TEXT PRIMARY KEY, target TEXT NOT NULL, report TEXT)")
             existing=db.execute("SELECT target,report FROM c1_runs WHERE day=?",(now.date().isoformat(),)).fetchone()
@@ -177,6 +178,14 @@ def _round(lines,ps,day,now,old,new,odds,permite,prioridade,clock,mono):
     pairs,skips=_pairs(ps,raw,day,now)
     lines.append(f"🔗 Candidatos únicos nomes/hora {len(pairs)}/{len(ps)} | catálogo OP {len(raw)}")
     if skips:lines.append("🚫 "+", ".join(f"{k}: {v}" for k,v in sorted(skips.items())))
+    if pairs and old is None and mono()-start<SECONDS and not prioridade() and permite("ODDS_AUTO",RESERVE) and mono()-start<SECONDS:
+        try:
+            proxy=SimpleNamespace(_catalogo_mercados=None,_get_papi=get,_numero_ou_none=OddsBetano._numero_ou_none)
+            old=OddsBetano._catalogo_papi(proxy)
+            lines.append(f"📚 Baseline simulada pelo pedido antigo /markets sem sportId: {len(old)} IDs; cache oficial não alterada.")
+        except Exception as exc:
+            lines.append("⚠️ Baseline simulada indisponível ("+OddsBetano._motivo_excecao(exc)+"); não equivale a zero mercados.")
+            return "\n".join(lines+["⛔ Ronda interrompida após erro; zero /odds."])
     before=Counter();after=Counter();states=Counter();gain=loss=both=neither=strict_n=attempted=paired=0;stop=""
     for j,i in pairs:
         if mono()-start>=SECONDS:stop="limite temporal entre pedidos";break
@@ -201,6 +210,7 @@ def _round(lines,ps,day,now,old,new,odds,permite,prioridade,clock,mono):
         "📋 Estados fonte: "+(", ".join(f"{k} {v}" for k,v in sorted(states.items())) or "nenhum"),
         f"📊 Recente no extrator atual: {before['recente'] if old is not None else 'desconhecido'} | com tradução B2: {after['recente']}",
         f"✅ Corroboração B2 estrita recente (7 mercados suportados): {strict_n}"])
+    if old is None:lines.append("⚠️ Baseline desconhecida; ganho não calculável.")
     if old is not None:lines.append(f"📈 Ganhos de frescura/extração {gain} | perdas {loss} | ambas recentes {both} | nenhuma {neither}")
     if stop:lines.append("⚠️ Interrompido: "+stop)
     lines.extend(["⚠️ Mesmos payloads, comparação de tradução, não desempenho comercial. Nomes/hora são candidatos; outros filtros oficiais não executados.",
