@@ -181,22 +181,27 @@ def auditar(jogos,fixtures,now,alvo,ids_af,odds,permite,clock=None,mono=None):
     if getattr(odds,"papi_bookmaker",None)!="betano.pt":return lines+["⛔ Fonte não configurada para Betano PT."]
     catalog={};ctx=getattr(odds,"contexto_operacao",None);market_calls=0
     # Independent catalogue, no production cache writes.
+    if mono()-start>=SECONDS:return lines+["⚠️ Limite temporal; zero pedidos de mercados/preços."]
     if permite("ODDS_AUTO",RESERVE):
+        if mono()-start>=SECONDS:return lines+["⚠️ Limite temporal; zero pedidos de mercados/preços."]
         market_calls=1
         try:
             with (ctx("MANUAL") if callable(ctx) else nullcontext()):
                 catalog=_catalog(odds._get_papi("/markets",{"language":"en"}))
         except Exception as exc:
-            return lines+["⚠️ Catálogo /markets falhou ("+type(exc).__name__+"); auditoria interrompida sem repetir."]
+            return lines+["⚠️ Catálogo /markets falhou ("+OddsBetano._motivo_excecao(exc)+"); /markets tentado 1, /odds 0; sem repetição."]
     else:return lines+["⛔ Reserva CLV/quota: auditoria suspensa."]
     lines.append(f"📚 Catálogo de mercados: {len(catalog)} IDs traduzidos (pedido independente).")
+    if not catalog:lines.append("⚠️ Tradução indisponível: zero seleções identificadas não prova ausência de mercados.")
     states=Counter();counts=Counter();families=Counter();active=Counter();fresh=Counter();ambiguous=Counter()
     flags=defaultdict(Counter);leagues=defaultdict(Counter);attempted=0;stop=""
     for j,i in selected:
         if mono()-start>=SECONDS:stop="limite de tempo entre pedidos";break
         if not permite("ODDS_AUTO",RESERVE):stop="reserva CLV/quota";break
         if mono()-start>=SECONDS:stop="limite de tempo entre pedidos";break
-        if clock().timestamp()>=j["timestamp"]:stop="jogo já iniciado";break
+        atual=clock()
+        if atual.astimezone(TZ).date()!=now.date():stop="mudança de dia";break
+        if atual.timestamp()>=j["timestamp"]:stop="jogo já iniciado";break
         attempted+=1
         try:
             with (ctx("MANUAL") if callable(ctx) else nullcontext()):
