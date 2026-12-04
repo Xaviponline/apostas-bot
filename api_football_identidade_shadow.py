@@ -136,7 +136,7 @@ def comparar_catalogos(jogos,fixtures,agora,alvo,controlado=False,pares=None):
             exemplos.append(f"{jogo['casa'][:35]} vs {jogo['fora'][:35]} | {jogo['liga'][:35]}")
     return contagem,grupos,por_classe,exemplos
 
-def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False,lacunas=False,contexto=False,escala=False,betano=False,recolher=None,auditoria=None):
+def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=False,lacunas=False,contexto=False,escala=False,betano=False,recolher=None,auditoria=None,alvo_data=None):
     """Manual owner-only handler; 1 AF calendar + 1 OddsPapi fixture lookup
     (existing transport may retry 429). Uses existing CLV quota protection.
     No price requests, model changes, snapshots or persisted ID mapping.
@@ -153,7 +153,9 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=Fa
     if now.utcoffset() is None:
         return "\n".join(linhas+["⛔ Data sem fuso."])
     now=now.astimezone(TZ)
-    alvo=now.date()+timedelta(days=1)
+    alvo=alvo_data if alvo_data is not None else now.date()+timedelta(days=1)
+    if alvo not in (now.date(),now.date()+timedelta(days=1)):
+        return "\n".join(linhas+["⛔ Data fora de hoje/amanhã."])
     if getattr(odds,"provider",None)!="oddspapi" or not getattr(odds,"configurada",False):
         return "\n".join(linhas+["⛔ OddsPapi não configurada."])
     if not callable(permite) or not permite("ODDS_AUTO",44 if auditoria is not None else 40 if betano else 25):
