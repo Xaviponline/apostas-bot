@@ -144,7 +144,7 @@ def _estado_book(dados,j,i,now):
                 if not isfinite(price) or price<=1: continue
                 ativos+=1
                 ts=p.get("bookmakerChangedAt") or p.get("changedAt")
-                if classificar_frescura(ts,now)[0]: frescos+=1
+                if classificar_frescura(ts,now) is None: frescos+=1
     if frescos: return "preço ativo e recente"
     if ativos: return "preço ativo; frescura não comprovada"
     return "sem preço ativo explícito"
