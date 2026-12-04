@@ -2387,6 +2387,20 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/api_football_recuperacao":
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_recuperacao (sem argumentos).")
+                return
+            path = self._h_shadow_path()
+            if path is None:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível.")
+                return
+            from api_football_recovery_shadow import report
+            self.enviar_mensagem(chat_id, report(path, self.previsoes.dados.get("previsoes", [])))
+            return
+
         if comando == "/odds_traducao_motor_shadow":
             if not owner_admin:
                 return

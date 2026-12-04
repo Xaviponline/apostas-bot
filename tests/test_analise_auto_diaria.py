@@ -25,7 +25,7 @@ class AgendadorAnaliseDiariaTests(unittest.TestCase):
             agenda = AgendadorAnaliseDiaria(Path(tmp) / "auto.json")
             acao = Mock()
             self.assertFalse(agenda.executar_se_devido(acao, instante(hora=8, minuto=59)))
-            self.assertFalse(agenda.executar_se_devido(acao, instante(hora=10)))
+            self.assertFalse(agenda.executar_se_devido(acao, instante(hora=22)))
             self.assertTrue(agenda.executar_se_devido(acao, instante()))
             acao.assert_called_once()
 
@@ -122,3 +122,42 @@ class AgendadorAnaliseDiariaTests(unittest.TestCase):
             self.assertFalse(bot._executar_analise_auto_se_devida(instante(minuto=30)))
             self.assertEqual(bot._executar_analise.call_count, 1)
             self.assertEqual(previsoes.dados.get("previsoes", []), [])
+
+
+    def test_recuperacao_persistente_apos_falha_e_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "auto.json"
+            falha = Mock(side_effect=RuntimeError("HTTP 403"))
+            self.assertFalse(AgendadorAnaliseDiaria(path).executar_se_devido(falha, instante()))
+            self.assertFalse(AgendadorAnaliseDiaria(path).executar_se_devido(falha, instante(minuto=5)))
+            self.assertEqual(falha.call_count,1)
+            self.assertFalse(AgendadorAnaliseDiaria(path).executar_se_devido(falha, instante(hora=10)))
+            self.assertFalse(AgendadorAnaliseDiaria(path).executar_se_devido(falha, instante(hora=12)))
+            self.assertEqual(falha.call_count,2)
+            acao=Mock()
+            self.assertTrue(AgendadorAnaliseDiaria(path).executar_se_devido(acao, instante(hora=13)))
+            self.assertFalse(AgendadorAnaliseDiaria(path).executar_se_devido(acao, instante(hora=19)))
+            acao.assert_called_once()
+            self.assertIn("3/10",AgendadorAnaliseDiaria(path).relatorio(instante(hora=19)))
+
+    def test_maximo_dez_tentativas_por_dia(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"auto.json"
+            falha=Mock(side_effect=RuntimeError("blocked"))
+            for h in range(9,24):
+                for m in range(0,60,10):
+                    AgendadorAnaliseDiaria(path).executar_se_devido(falha,instante(hora=h,minuto=m))
+            self.assertEqual(falha.call_count,10)
+            self.assertFalse(path.exists())
+            self.assertTrue(AgendadorAnaliseDiaria(path).executar_se_devido(Mock(),instante(dia=15,hora=19)))
+
+    def test_marcador_tentativas_corrompido_preservado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"auto.json"
+            a=AgendadorAnaliseDiaria(path)
+            a.retry_path.write_text("{",encoding="utf-8")
+            acao=Mock()
+            self.assertFalse(a.executar_se_devido(acao,instante(hora=16)))
+            acao.assert_not_called()
+            self.assertEqual(a.retry_path.read_text(),"{")
+            self.assertIn("execução suspensa",a.relatorio(instante(hora=16)))
