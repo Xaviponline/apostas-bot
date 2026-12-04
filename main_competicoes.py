@@ -233,6 +233,12 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             agora = datetime.now(TZ_PORTUGAL)
             f1 = root / "af_f1_shadow.sqlite3"
             painel = root / "af_p1_shadow.sqlite3"
+            from api_football_panel_auto_shadow import step as p2_step
+            for resposta in p2_step(root / "af_p2_shadow.sqlite3", root / "af_h_shadow.sqlite3",
+                                    painel, root / "af_b1_shadow.sqlite3", f1,
+                                    self.odds, self._quota_permite_captura, prioridade, now=agora):
+                self.enviar_mensagem(self.chat_id, resposta)
+            agora = datetime.now(TZ_PORTUGAL)
             if f1_due(f1, painel, agora):
                 resposta = f1_run(f1, painel, root / "af_b1_shadow.sqlite3", self.odds, self._quota_permite_captura, prioridade, agora=agora)
                 if not resposta.startswith(("⚠️", "⛔", "ℹ️")):
@@ -2420,6 +2426,25 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     "O histórico e a V1.2 não foram alterados."
                 )
             self.enviar_mensagem(chat_id, resposta)
+            return
+
+        if comando in {"/api_football_p2_iniciar", "/api_football_p2_status"}:
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: " + comando + " (sem argumentos).")
+                return
+            hpath = self._h_shadow_path()
+            if hpath is None:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível.")
+                return
+            from api_football_panel_auto_shadow import activate, status
+            root = hpath.parent
+            control = root / "af_p2_shadow.sqlite3"
+            if comando.endswith("_iniciar"):
+                activate(control)
+                self._a2_f1_next_check = 0
+            self.enviar_mensagem(chat_id, status(control, hpath, root / "af_p1_shadow.sqlite3", root / "af_b1_shadow.sqlite3"))
             return
 
         if comando in {"/api_football_a2_iniciar", "/api_football_a2_status", "/api_football_f1_iniciar", "/api_football_f1_status"}:
