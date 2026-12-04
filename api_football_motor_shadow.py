@@ -20,11 +20,11 @@ import requests
 
 from estatisticas_espn import EstatisticasESPN
 from fonte_api_football_shadow import _pedir, _config, _inteiro, TZ
+from api_football_identidade_shadow import categoria, chave_prioridade, ORDEM
 
 VALID_CAPS=(10,30,60,100,150,200)
 MAX_RUN_SECONDS=90
 RESERVE=20
-PRIORITY=(39,40,41,94,140)
 MAX_SOURCE_ROWS=1500
 
 
@@ -281,9 +281,7 @@ def relatorio_motor_shadow(max_ligas=30,agora=None,sessao=None):
         candidatos[(jogo["liga_codigo"],jogo["season"])].append(jogo)
     escolhas=sorted(
         candidatos,
-        key=lambda key: (0 if key[0] in PRIORITY else 1,
-                         PRIORITY.index(key[0]) if key[0] in PRIORITY else 99,
-                         -len(candidatos[key]),key[0],key[1]),
+        key=lambda key: chave_prioridade(key,candidatos[key]),
     )[:max_ligas]
     if not escolhas:
         return "\n".join(linhas+[
@@ -299,6 +297,8 @@ def relatorio_motor_shadow(max_ligas=30,agora=None,sessao=None):
     motivos=Counter()
     paises=Counter()
     ligas=Counter()
+    classes_calendario=Counter(categoria(j) for js in candidatos.values() for j in js)
+    classes_aptas=Counter()
     deadline=monotonic()+MAX_RUN_SECONDS
     for league_id,season in escolhas:
         if monotonic()>=deadline:
@@ -325,6 +325,10 @@ def relatorio_motor_shadow(max_ligas=30,agora=None,sessao=None):
         for jogo in jogos_liga:
             a=_analise(jogo,historico,motivos)
             if a is not None:
+                classe=categoria(jogo)
+                a["categoria"]=classe
+                a["liga_chave"]=(league_id,season)
+                classes_aptas[classe]+=1
                 resultados.append(a)
                 avaliacoes+=1
                 paises[jogo["pais"]]+=1
@@ -341,6 +345,9 @@ def relatorio_motor_shadow(max_ligas=30,agora=None,sessao=None):
         "ℹ️ Classificação abaixo é de qualidade da amostra; NÃO de valor de aposta.",
     ])
     linhas.append(f"🌍 Cobertura apta: {len(paises)} países/áreas | {len(ligas)} ligas-épocas")
+    linhas.append("📊 Classes (aptos/calendário; heurística, não exclusão):")
+    for classe in ORDEM:
+        linhas.append(f"• {classe}: {classes_aptas[classe]}/{classes_calendario[classe]}")
     linhas.append(f"🚫 Fora do limite: {fora_cap} | não consultados (interrupção): {nao_consultados}")
     if motivos:
         linhas.append("🚫 Jogos excluídos após consulta: "+", ".join(
@@ -358,7 +365,17 @@ def relatorio_motor_shadow(max_ligas=30,agora=None,sessao=None):
         linhas.append("🏆 Ligas-épocas com mais jogos aptos:")
         for (lid,season,pais,nome),n in ligas.most_common(8):
             linhas.append(f"• {pais[:25]} / {nome[:35]} ({lid}/{season}): {n}")
-    for a in sorted(resultados,key=lambda a:(-a["qualidade"],a["timestamp"]))[:6]:
+    exemplos=[]
+    vistas=set()
+    for a in sorted(resultados,key=lambda a:(ORDEM[a["categoria"]],-a["qualidade"],a["timestamp"])):
+        if a["liga_chave"] in vistas:
+            continue
+        vistas.add(a["liga_chave"])
+        exemplos.append(a)
+        if len(exemplos)>=6:
+            break
+    linhas.append("📌 Exemplos diversificados por liga (não são picks):")
+    for a in exemplos:
         pr=a["probabilidades"]
         linhas.append(
             f"• {a['casa']} vs {a['fora']} | {a['liga']}\n"
