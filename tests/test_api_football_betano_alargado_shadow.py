@@ -109,7 +109,7 @@ class B1Tests(unittest.TestCase):
         out="\n".join(auditar(*args,lambda *a:False,clock=lambda:NOW))
         self.assertIn("reserva",out.lower())
         odds._get_papi.assert_not_called()
-        out="\n".join(auditar(*args,lambda *a:True,clock=lambda:NOW,mono=Mock(side_effect=[0,46])))
+        out="\n".join(auditar(*args,lambda *a:True,clock=lambda:NOW,mono=Mock(side_effect=[0,0,0,46])))
         self.assertIn("/odds tentados 0/1",out)
         odds._get_papi.assert_called_once()
 
