@@ -2387,6 +2387,30 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta)
             return
 
+        if comando == "/odds_traducao_motor_shadow":
+            if not owner_admin:
+                return
+            alvo = argumentos.strip() or "amanha"
+            if alvo not in {"hoje", "amanha"}:
+                self.enviar_mensagem(chat_id, "Formato: /odds_traducao_motor_shadow [hoje|amanha].")
+                return
+            if self._af_shadow_ocupado():
+                self.enviar_mensagem(chat_id, "⏳ Teste API-Football em curso; aguarda o resultado.")
+                return
+            caminho = getattr(getattr(self, "previsoes", None), "path", None)
+            if not caminho:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível.")
+                return
+            self.enviar_mensagem(chat_id, "⏳ C1: comparar tradução dos rankings congelados; sem modificar odds.")
+            inicio = time.monotonic()
+            from odds_traducao_motor_shadow import run
+            pasta = Path(caminho).parent
+            resposta = run(pasta / "odds_traducao_c1_shadow.sqlite3", pasta / "af_b1_shadow.sqlite3",
+                           self.previsoes.dados.get("previsoes", []), self.odds, self._quota_permite_captura,
+                           lambda: bool(self._selecoes_clv_proximas() or self._selecoes_clv_proximas(tardio=True)), alvo)
+            self.enviar_mensagem(chat_id, resposta + f"\n⏱️ Tempo da consulta: {time.monotonic()-inicio:.1f}s")
+            return
+
         if comando in {"/api_football_betano_alargado", "/api_football_betano_b2"}:
             if not owner_admin:
                 return
