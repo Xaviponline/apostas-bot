@@ -154,6 +154,35 @@ class CohortTests(unittest.TestCase):
         self.assertIn("plano/quota insuficiente",out)
         self.assertEqual(call.call_count,1)
 
+    def test_quality_exclusions_complete_without_retry(self):
+        status={"response":{"subscription":{"active":True,"plan":"pro"},"requests":{"current":1,"limit_day":7500}}}
+        with patch.dict("os.environ",{"API_FOOTBALL_KEY":"never_echo"}),patch(
+            "api_football_h_coorte._pedir",side_effect=[
+                (status,None),({"response":[raw(),raw(i=124)]},None),({"response":[]},None)
+            ]) as call,patch("api_football_h_coorte.prever",side_effect=[PROBS,None]):
+            out=executar_h(self.path,True,NOW,Mock(),clock=lambda:NOW)
+            self.assertIn("novos registos: 1",out)
+            self.assertIn("Exclusões por qualidade: amostra insuficiente: 1",out)
+            self.assertIn("rondas completas 1 (com exclusões 1) | incompletas 0",out)
+            with closing(_connect(self.path)) as db:
+                self.assertEqual(db.execute("SELECT state FROM runs").fetchone()[0],"complete_exclusions")
+                self.assertEqual(_counts(db)[1],1)
+            self.assertIn("já tentada",executar_h(self.path,True,NOW,Mock(),clock=lambda:NOW))
+            self.assertEqual(call.call_count,3)
+
+    def test_technical_error_overrides_quality_exclusions(self):
+        status={"response":{"subscription":{"active":True,"plan":"pro"},"requests":{"current":1,"limit_day":7500}}}
+        with patch.dict("os.environ",{"API_FOOTBALL_KEY":"never_echo"}),patch(
+            "api_football_h_coorte._pedir",side_effect=[
+                (status,None),({"response":[raw(),raw(i=124)]},None),({"response":[]},None)
+            ]),patch("api_football_h_coorte.prever",side_effect=[None,ValueError("test")]):
+            out=executar_h(self.path,True,NOW,Mock(),clock=lambda:NOW)
+            self.assertIn("Exclusões por qualidade",out)
+            self.assertIn("Falhas técnicas/proteções: previsão ValueError",out)
+            with closing(_connect(self.path)) as db:
+                self.assertEqual(db.execute("SELECT state FROM runs").fetchone()[0],"partial")
+                self.assertEqual(_counts(db)[1],0)
+
     def test_owner_only_commands(self):
         b=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
         b.username=None

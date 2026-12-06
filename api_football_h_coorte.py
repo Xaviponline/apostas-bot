@@ -136,7 +136,7 @@ def _resumo(db,now):
     linhas=[f"📊 MODELO {VERSION} — COORTE PROSPETIVA SHADOW",
         f"📅 Início {start} | dias decorridos {(now.date()-start).days}/{MIN_DAYS} | dias de jogos {dias}",
         f"📈 Registados {n} | liquidados {c['settled']}/{GOAL} | pendentes {c['pending']} | anulados {c['void']} | sem resultado {c['expired']}",
-        f"🌍 Ligas {ligas}/30 | rondas completas {estados['complete']} | incompletas {estados['partial']+estados['running']}",
+        f"🌍 Ligas {ligas}/30 | rondas completas {estados['complete']+estados['complete_exclusions']} (com exclusões {estados['complete_exclusions']}) | incompletas {estados['partial']+estados['running']}",
         f"🎚️ Parâmetros congelados {len(pcounts)} | calibração com ≥30 jogos {sum(p['n_cal']>=30 for p in pcounts)}",
         "🔒 Previsões congeladas antes do jogo; parâmetros por liga/época imutáveis nesta coorte."]
     rows=[]
@@ -218,14 +218,17 @@ def _executar_h(path,ativar=False,agora=None,sessao=None,clock=None):
                     return "ℹ️ Repetição manual H já utilizada hoje.\n"+_resumo(db,now)
                 db.execute("UPDATE runs SET state='running' WHERE day=?",(dia,))
         erros=Counter()
+        exclusoes=Counter()
         novos=liquidados=0
         consultadas=0
         chave=_config(os.environ.get("API_FOOTBALL_KEY"))
         def finalizar():
             with db:
-                db.execute("UPDATE runs SET state=? WHERE day=?",("partial" if erros else "complete",dia))
+                estado="partial" if erros else "complete_exclusions" if exclusoes else "complete"
+                db.execute("UPDATE runs SET state=? WHERE day=?",(estado,dia))
             info=f"📡 Históricos consultados: {consultadas} | novos registos: {novos} | novas liquidações: {liquidados}"
-            if erros: info+="\n⚠️ "+", ".join(f"{k}: {v}" for k,v in sorted(erros.items()))
+            if exclusoes: info+="\nℹ️ Exclusões por qualidade: "+", ".join(f"{k}: {v}" for k,v in sorted(exclusoes.items()))
+            if erros: info+="\n⚠️ Falhas técnicas/proteções: "+", ".join(f"{k}: {v}" for k,v in sorted(erros.items()))
             return info+"\n"+_resumo(db,now)
         if not chave:
             erros["chave indisponível"]+=1
@@ -325,7 +328,7 @@ def _executar_h(path,ativar=False,agora=None,sessao=None,clock=None):
                     erros["previsão "+type(exc).__name__]+=1
                     continue
                 if probs is None:
-                    erros["amostra insuficiente"]+=1
+                    exclusoes["amostra insuficiente"]+=1
                     continue
                 # Actual clock at write; a delayed request must not backdate capture.
                 if _guardar(db,j,probs,clock(),alvo): novos+=1

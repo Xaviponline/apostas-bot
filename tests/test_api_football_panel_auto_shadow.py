@@ -60,6 +60,23 @@ class PanelAutoTests(unittest.TestCase):
                     with db:db.execute("INSERT INTO p1 VALUES(?,'[]')",((NOW.date()+timedelta(days=1)).isoformat(),))
                 self.assertFalse(panel_ready(h,p,NOW))
 
+    def test_quality_exclusions_require_full_valid_sample(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);h=root/"h";p=root/"p"
+            with closing(sqlite3.connect(h)) as db:
+                db.execute("CREATE TABLE runs(day TEXT PRIMARY KEY,state TEXT)")
+                with db:db.execute("INSERT INTO runs VALUES(?,'complete_exclusions')",(NOW.date().isoformat(),))
+                with patch("api_football_panel_auto_shadow._rows",return_value=[]), \
+                     patch("api_football_panel_auto_shadow._select",return_value=[{"id":i} for i in range(19)]) as select:
+                    self.assertFalse(panel_ready(h,p,NOW))
+                    select.return_value=[{"id":i} for i in range(20)]
+                    self.assertTrue(panel_ready(h,p,NOW))
+                    self.assertFalse(panel_ready(h,p,NOW-timedelta(days=1)))
+                    with db:db.execute("UPDATE runs SET state='partial'")
+                    self.assertFalse(panel_ready(h,p,NOW))
+                    with db:db.execute("UPDATE runs SET state='running'")
+                    self.assertFalse(panel_ready(h,p,NOW))
+
     def test_opt_in_and_f1_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);c=root/"c";h=root/"h";p=root/"p";b=root/"b";f=root/"f";o=odds_mock()
