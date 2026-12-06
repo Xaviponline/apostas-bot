@@ -55,7 +55,7 @@ def _priority(key, groups):
     return (PRIORITY.index(key[0]) if key[0] in PRIORITY else len(PRIORITY),
             chave_prioridade(key, groups[key]))
 
-def report(agora=None, sessao=None, clock=None):
+def report(agora=None, sessao=None, clock=None, capture=None):
     lines = ["🛠️ R2 — RECUPERAÇÃO DO MOTOR DIÁRIO | OWNER SHADOW",
              "🔒 Ensaio de hoje: API-Football + cálculo base Poisson e filtros V1.2.",
              "Sem odds, picks publicadas, snapshots oficiais ou promoção H1/HC."]
@@ -149,6 +149,11 @@ def report(agora=None, sessao=None, clock=None):
         lines.append("ℹ️ Exclusões: "+", ".join(f"{k}: {v}" for k,v in exclusions.most_common()))
     if failures:
         lines.append("⚠️ Falhas: "+", ".join(f"{k}: {v}" for k,v in failures.most_common()))
+    if capture is not None and not failures:
+        # Only a technically complete run may freeze an independent R3 panel.
+        # Callback rechecks the actual clock and writes solely to its own DB.
+        saved = capture(day, top, current)
+        lines.append(f"🧾 R3: {saved} análises experimentais congeladas.")
     if top:
         lines.append("📋 Exemplos de calendário elegível (sem indicação de aposta):")
         for _,j in top[:5]:
