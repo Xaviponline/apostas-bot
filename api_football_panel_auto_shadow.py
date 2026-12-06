@@ -85,8 +85,13 @@ def panel_ready(hpath,panel_path,now):
             if db.execute("SELECT 1 FROM p1 WHERE day=?",(key,)).fetchone():return False
     with closing(_ro(hpath)) as db:
         r=db.execute("SELECT state FROM runs WHERE day=?",(now.date().isoformat(),)).fetchone()
-        if not r or r[0]!="complete":return False
-    return bool(_select(_rows(hpath,key),now,day))
+        if not r or r[0] not in ("complete","complete_exclusions"):return False
+        state=r[0]
+    panel=_select(_rows(hpath,key),now,day)
+    # Normal completed rounds retain the prior minimum. Exclusion rounds
+    # may proceed only with a full, valid 20-game sample; unknown legacy
+    # partial rounds and all technical failures remain blocked.
+    return len(panel)>=20 if state=="complete_exclusions" else bool(panel)
 
 def step(control,hpath,panel_path,b2path,f1path,odds,permite,prioridade,now=None,clock=None):
     """One bounded scheduler step. Existing F1 windows always precede P1.
@@ -120,6 +125,11 @@ def status(control,hpath,panel_path,b2path,now=None):
         catalog,age,_=_cache_info(b2path,now)
         key=(now.date()+timedelta(days=1)).isoformat()
         panel=0
+        hstate="sem ronda"
+        if Path(hpath).is_file():
+            with closing(_ro(hpath)) as db:
+                row=db.execute("SELECT state FROM runs WHERE day=?",(now.date().isoformat(),)).fetchone()
+                if row:hstate=row[0]
         if Path(panel_path).is_file():
             with closing(_ro(panel_path)) as db:
                 row=db.execute("SELECT panel FROM p1 WHERE day=?",(key,)).fetchone()
@@ -128,7 +138,8 @@ def status(control,hpath,panel_path,b2path,now=None):
             last=db.execute("SELECT stamp,state FROM refreshes ORDER BY stamp DESC LIMIT 1").fetchone()
             n=db.execute("SELECT count(*) FROM refreshes WHERE stamp>?",(now.timestamp()-86400,)).fetchone()[0]
         return "\n".join([title,"✅ Ativo | verificação a cada 15 min",
-            f"📆 Painel {key}: {panel}/20 | após 22h e ronda H1 complete",
+            f"📆 Painel {key}: {panel}/20 | após 22h",
+            f"🧪 H1 hoje: {hstate} | exclusões normais permitem P1 apenas com 20 válidos",
             f"📚 Cache B2: {len(catalog)} IDs válidos | idade "+(f"{age/3600:.1f}h" if age is not None else "desconhecida"),
             f"📡 Renovações automáticas tentadas nas últimas 24h: {n}/{MAX_ATTEMPTS}",
             "Última: "+(last[1] if last else "nenhuma"),
