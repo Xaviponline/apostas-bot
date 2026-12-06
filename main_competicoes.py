@@ -208,6 +208,7 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._avisar_resultados_owner_se_devido()
         self._scout_auto_se_devido()
         self._fonte_alt_auto_se_devido()
+        self._r3_recovery_se_devido()
         self._h_auto_se_devido()
         self._mapa_auto_se_devido()
         self._a2_f1_auto_se_devido()
@@ -280,6 +281,44 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                 self.enviar_mensagem(self.chat_id, resposta)
         except Exception:
             logging.warning("AF_MAPA_SHADOW | ronda automática indisponível; produção intacta")
+
+    def _r3_recovery_se_devido(self):
+        """Automatic fallback after an attempted but unavailable official analysis.
+        Never mark the official scheduler successful or merge AF/ESPN IDs.
+        """
+        try:
+            if not getattr(self, "owner_id", None) or not getattr(self, "chat_id", None):
+                return
+            path = self._h_shadow_path()
+            if path is None:
+                return
+            path = path.with_name("af_r3_recovery_shadow.sqlite3")
+            now = datetime.now(TZ_PORTUGAL)
+            from api_football_recovery_auto_shadow import due, run, deliver
+            today = now.date().isoformat()
+            official = any(p.get("data_jogo") == today and p.get("modelo_versao") == "V1.2"
+                           for p in self.previsoes.dados.get("previsoes", []) if isinstance(p, dict))
+            # Do not deliver a second, experimental stream once production recovers.
+            if not official:
+                deliver(path, now, lambda msg: self.enviar_mensagem(self.chat_id, msg))
+            if self._af_shadow_ocupado():
+                return
+            tick = time.monotonic()
+            if tick < getattr(self, "_r3_next_check", 0):
+                return
+            self._r3_next_check = tick + 60
+            agenda = self._agenda_analise_diaria
+            tried = bool(agenda._ler_tentativas(now))
+            completed = agenda._ler_estado().get("data") == today
+            stats = getattr(getattr(self, "analisador", None), "estatisticas", None)
+            hist_failed = bool(getattr(stats, "ultimo_erros", None))
+            fallback = not official and tried and (not completed or hist_failed)
+            generate, settle = due(path, now, fallback)
+            if generate or settle:
+                self._iniciar_af_shadow(self.chat_id, "R3 recuperação automática SHADOW",
+                    lambda: run(path, generate, settle))
+        except Exception:
+            logging.warning("AF_R3_SHADOW | recuperação isolada indisponível; produção intacta")
 
     def _h_shadow_path(self):
         caminho = getattr(getattr(self, "previsoes", None), "path", None)
@@ -2544,6 +2583,20 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                            self.odds, self._quota_permite_captura,
                            lambda: bool(self._selecoes_clv_proximas() or self._selecoes_clv_proximas(tardio=True)))
             self.enviar_mensagem(chat_id, resposta + f"\n⏱️ Tempo da consulta: {time.monotonic()-inicio:.1f}s")
+            return
+
+        if comando == "/api_football_recuperacao_auto_status":
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_recuperacao_auto_status (sem argumentos).")
+                return
+            path = self._h_shadow_path()
+            if path is None:
+                self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível.")
+                return
+            from api_football_recovery_auto_shadow import status
+            self.enviar_mensagem(chat_id, status(path.with_name("af_r3_recovery_shadow.sqlite3")))
             return
 
         if comando == "/api_football_recuperacao_teste":
