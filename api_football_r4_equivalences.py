@@ -114,10 +114,20 @@ def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
         proposals[aid]=(j,i)
     # League ID conflicts from the entire base and proposed batch veto new links.
     la,lo=defaultdict(set),defaultdict(set)
-    for r in safe:la[r[4]].add(r[5]);lo[r[5]].add(r[4])
+    ta,to=defaultdict(set),defaultdict(set)
+    def team(scope,af,op):
+        if af is not None and op is not None:
+            ta[scope,af].add(op);to[scope,op].add(af)
+    for r in safe:
+        la[r[4]].add(r[5]);lo[r[5]].add(r[4])
+        scope=(r[4],r[5],r[16])
+        team(scope,r[6],r[8]);team(scope,r[7],r[9])
     for j,i in proposals.values():
         lid,tid=j["liga_codigo"],_id(i["tournamentId"])
         la[lid].add(tid);lo[tid].add(lid)
+        scope=(lid,tid,categoria(j))
+        team(scope,j["casa_id"],_id(i["participant1Id"]))
+        team(scope,j["fora_id"],_id(i["participant2Id"]))
     out={}
     for aid,(j,i) in original.items():
         edges=graph.get(aid,[])
@@ -126,6 +136,9 @@ def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
             out[aid]=(j,i)
     for aid,(j,i) in proposals.items():
         lid,tid=j["liga_codigo"],_id(i["tournamentId"])
-        if len(la[lid])==len(lo[tid])==1:
+        scope=(lid,tid,categoria(j))
+        consistent=all(len(ta[scope,af])==len(to[scope,op])==1 for af,op in (
+            (j["casa_id"],_id(i["participant1Id"])),(j["fora_id"],_id(i["participant2Id"]))))
+        if len(la[lid])==len(lo[tid])==1 and consistent:
             out[aid]=(j,i)
     return out
