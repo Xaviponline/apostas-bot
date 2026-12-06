@@ -112,7 +112,7 @@ def _target_match(target,meta,label,j):
     if target=="X2 (Empate ou Fora)":return name in {"x2","draw or away","draw away","x or 2","x 2"}
     return False
 
-def _inspect(data,j,i,now,catalog,diagnostic=False,target_ages=None,target_quotes=None,quote_targets=()):
+def _inspect(data,j,i,now,catalog,diagnostic=False,target_ages=None,target_quotes=None,quote_targets=(),pair_check=None):
     counts=Counter();families=set();targets=defaultdict(list);ages=defaultdict(list);quotes=defaultdict(list)
     checked_targets=tuple(dict.fromkeys(TARGETS+tuple(quote_targets))) if target_quotes is not None else TARGETS
     def result(state):
@@ -128,7 +128,8 @@ def _inspect(data,j,i,now,catalog,diagnostic=False,target_ages=None,target_quote
         return result("ID/payload não comprovado")
     a=_par_controlado(j["casa"],j["fora"])
     b=_par_controlado(data.get("participant1Name"),data.get("participant2Name"))
-    if not a or a!=b:return result("nomes não comprovados")
+    if not a or a!=b:
+        if pair_check is None or not pair_check(j,i,data):return result("nomes não comprovados")
     if _contexto_incompativel(j,data):return result("contexto incompatível")
     for field in ("tournamentId","participant1Id","participant2Id"):
         if data.get(field) is not None and _id(data.get(field))!=_id(i.get(field)):
