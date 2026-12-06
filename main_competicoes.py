@@ -2546,6 +2546,16 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id, resposta + f"\n⏱️ Tempo da consulta: {time.monotonic()-inicio:.1f}s")
             return
 
+        if comando == "/api_football_recuperacao_teste":
+            if not owner_admin:
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_recuperacao_teste (sem argumentos).")
+                return
+            from api_football_same_day_shadow import report
+            self._iniciar_af_shadow(chat_id, "R2 recuperação diária SHADOW", report)
+            return
+
         if comando == "/api_football_recuperacao":
             if not owner_admin:
                 return

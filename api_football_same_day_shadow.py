@@ -1,0 +1,157 @@
+"""R2: same-day AF-only recovery rehearsal of the legacy league model/selector.
+No official bot/analyser instance, ESPN IDs, odds, persistence or publications.
+The original pure Poisson league calculation and V1.2 selection are reused;
+this is not parity with the production multi-competition/ESPN history path.
+"""
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from time import monotonic
+import os
+import requests
+
+from fonte_api_football_shadow import TZ, _config, _pedir, _inteiro
+from api_football_motor_shadow import _fixture, _historico, _analise, RESERVE
+from api_football_forca_shadow import UNIVERSO
+from api_football_identidade_shadow import chave_prioridade, categoria
+from analisador_inteligente import AnalisadorInteligente
+
+MAX_LEAGUES = 30
+MAX_SECONDS = 90
+MIN_LEAD = 15 * 60
+HISTORY_DAYS = 70
+PRIORITY = (39, 140, 135, 78, 61, 94, 40)
+
+def _unique(items):
+    """Quarantine all copies of duplicate IDs, including malformed copies."""
+    ids = Counter()
+    for item in items:
+        f = item.get("fixture") if isinstance(item, dict) else None
+        if isinstance(f, dict):
+            fid = _inteiro(f.get("id"))
+            if fid is not None:
+                ids[fid] += 1
+    return [item for item in items if isinstance(item, dict)
+            and isinstance(item.get("fixture"), dict)
+            and ids[_inteiro(item["fixture"].get("id"))] == 1]
+
+def _future(j, now, day):
+    return (j is not None and j["status"] == "NS"
+            and datetime.fromtimestamp(j["timestamp"], TZ).date() == day
+            and j["timestamp"] - now.timestamp() >= MIN_LEAD)
+
+def _candidates(items, now):
+    groups = defaultdict(list)
+    for item in _unique(items):
+        j = _fixture(item)
+        if not _future(j, now, now.date()):
+            continue
+        if j["liga_codigo"] not in UNIVERSO or categoria(j) not in {
+                "ESPN candidata", "outras sénior/indeterminadas"}:
+            continue
+        groups[(j["liga_codigo"], j["season"])].append(j)
+    return groups
+
+def _priority(key, groups):
+    return (PRIORITY.index(key[0]) if key[0] in PRIORITY else len(PRIORITY),
+            chave_prioridade(key, groups[key]))
+
+def report(agora=None, sessao=None, clock=None):
+    lines = ["🛠️ R2 — RECUPERAÇÃO DO MOTOR DIÁRIO | OWNER SHADOW",
+             "🔒 Ensaio de hoje: API-Football + cálculo base Poisson e filtros V1.2.",
+             "Sem odds, picks publicadas, snapshots oficiais ou promoção H1/HC."]
+    def finish(message):
+        return "\n".join(lines + [message])
+    now = agora or datetime.now(TZ)
+    if now.utcoffset() is None:
+        return finish("⛔ Hora sem fuso.")
+    now = now.astimezone(TZ)
+    clock = clock or (lambda: datetime.now(TZ))
+    key = _config(os.environ.get("API_FOOTBALL_KEY"))
+    if not key:
+        return finish("⛔ Chave indisponível.")
+    sessao = sessao or requests.Session()
+    raw, err = _pedir(sessao, "/status", key)
+    d = raw.get("response") if not err and isinstance(raw, dict) else None
+    sub = d.get("subscription") if isinstance(d, dict) else None
+    req = d.get("requests") if isinstance(d, dict) else None
+    if not isinstance(sub, dict) or not isinstance(req, dict):
+        return finish("⛔ Status/quota indisponível.")
+    used, lim = _inteiro(req.get("current")), _inteiro(req.get("limit_day"))
+    if (sub.get("active") is not True or str(sub.get("plan") or "").lower() not in
+            {"pro", "ultra", "mega"} or None in (used, lim)
+            or lim-used < MAX_LEAGUES+1+RESERVE):
+        return finish("⛔ Plano/quota insuficiente; calendário não consultado.")
+    deadline = monotonic()+MAX_SECONDS
+    day = now.date()
+    raw, err = _pedir(sessao, "/fixtures", key,
+                      {"date":day.isoformat(), "timezone":"Europe/Lisbon"})
+    if err:
+        return finish("⛔ Calendário: "+err)
+    items = raw.get("response")
+    if not isinstance(items, list) or len(items)>2500:
+        return finish("⛔ Calendário inválido.")
+    groups = _candidates(items, now)
+    future = sum(len(js) for js in groups.values())
+    lines.append(f"📆 {day} | calendário {len(items)} | futuros elegíveis {future} | ligas/épocas {len(groups)}")
+    choices = sorted(groups, key=lambda k:_priority(k, groups))[:MAX_LEAGUES]
+    model = AnalisadorInteligente(estatisticas=object())
+    min_history = (now-timedelta(days=HISTORY_DAYS)).timestamp()
+    selected, analysed = [], []
+    failures, exclusions = Counter(), Counter()
+    calls = valid = 0
+    for lid, season in choices:
+        current = clock().astimezone(TZ)
+        if monotonic()>=deadline or current.date()!=day:
+            failures["tempo/data"] += 1
+            break
+        if not any(_future(j,current,day) for j in groups[(lid,season)]):
+            continue
+        calls += 1
+        raw, err = _pedir(sessao, "/fixtures", key, {"league":lid,"season":season})
+        if err:
+            failures[err] += 1
+            if "limite" in err or "plano" in err or "HTTP 429" in err:
+                break
+            continue
+        rows = raw.get("response")
+        hist = _historico(_unique(rows), lid, season, now) if isinstance(rows,list) and len(rows)<=1500 else None
+        if hist is None:
+            failures["histórico inválido"] += 1
+            continue
+        # The model sees only prior local days, within the legacy 70-day window.
+        hist = [p for p in hist if p["timestamp"]>=min_history
+                and datetime.fromtimestamp(p["timestamp"],TZ).date()<day]
+        valid += 1
+        for j in groups[(lid,season)]:
+            if not _future(j,clock().astimezone(TZ),day):
+                exclusions["janela pré-jogo"] += 1
+                continue
+            a = _analise(j,hist,exclusions)
+            if a is None:
+                continue
+            analysed.append(j)
+            # Only the pure V1.2 ranking/filter function; no official instance.
+            s = model._melhor_selecao(a)
+            if s is not None:
+                selected.append((s,j))
+    current = clock().astimezone(TZ)
+    if current.date()!=day:
+        return finish("⚠️ Dia mudou durante o ensaio; sem ranking.")
+    analysed = [j for j in analysed if _future(j,current,day)]
+    selected = [(s,j) for s,j in selected if _future(j,current,day)]
+    selected.sort(key=lambda pair:(-pair[0]["score"],-pair[0]["probabilidade_bruta"],pair[1]["event_id"]))
+    top = selected[:model.MAX_SELECOES]
+    lines += [f"📚 Históricos válidos {valid}/{calls} | jogos com dados {len(analysed)}",
+              f"🎯 Passam filtros V1.2: {len(selected)} | capacidade de painel {len(top)}/20",
+              f"📡 /fixtures {1+calls}/{1+MAX_LEAGUES} | reserva {RESERVE}",
+              "📊 Mercados no painel de teste: "+(", ".join(f"{m} {n}" for m,n in Counter(s["mercado"] for s,j in top).most_common()) or "nenhum")]
+    if exclusions:
+        lines.append("ℹ️ Exclusões: "+", ".join(f"{k}: {v}" for k,v in exclusions.most_common()))
+    if failures:
+        lines.append("⚠️ Falhas: "+", ".join(f"{k}: {v}" for k,v in failures.most_common()))
+    if top:
+        lines.append("📋 Exemplos de calendário elegível (sem indicação de aposta):")
+        for _,j in top[:5]:
+            lines.append(f"• {datetime.fromtimestamp(j['timestamp'],TZ):%H:%M} {j['casa']} vs {j['fora']} | AF {j['event_id']}")
+    lines.append("⚠️ Teste de capacidade, não equivalência integral com o histórico multicompetição da produção, nem validação financeira.")
+    return "\n".join(lines)
