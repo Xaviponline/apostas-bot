@@ -1,0 +1,167 @@
+"""R4: one prospective Betano PT observation per frozen R3 fixture.
+Uses serial shared transport, strict B2 identity/market checks and existing
+P2 metadata renewal limits. No official odds, picks, snapshots or bets.
+"""
+from contextlib import closing,nullcontext
+from collections import Counter
+from datetime import datetime
+from math import isfinite
+from pathlib import Path
+from time import monotonic
+import sqlite3
+
+from fonte_api_football_shadow import TZ
+from api_football_recovery_auto_shadow import _connect,MIN_LEAD
+from api_football_painel_shadow import _same,_ro
+from api_football_betano_alargado_shadow import _sample,_inspect
+from api_football_freshness_shadow import _identity
+from api_football_identidade_shadow import relatorio_identidade_shadow
+from api_football_panel_auto_shadow import _cache_info,refresh
+from odds_identidade_guard import _instante_iso,_normalizar
+
+RESERVE=50
+BATCH=4
+MAX_AGE=3600
+SEND_AGE=600
+SECONDS=40
+# Explicit full-match market labels, on top of existing strict B2 checks.
+NAMES={
+    "Vitória Casa":{"full time result","match result","1x2"},
+    "Vitória Fora":{"full time result","match result","1x2"},
+    "Ambas Marcam":{"both teams to score","both teams score","btts"},
+    "1X (Casa ou Empate)":{"double chance"},
+    "X2 (Empate ou Fora)":{"double chance"},
+}
+TOTALS={"over under full time","total goals","goals over under","match goals"}
+
+def _db(path):
+    db=sqlite3.connect(str(path),timeout=5)
+    db.row_factory=sqlite3.Row
+    db.execute("""CREATE TABLE IF NOT EXISTS quotes(
+        id INTEGER PRIMARY KEY,day TEXT NOT NULL,attempted REAL NOT NULL,state TEXT NOT NULL,
+        observed REAL,price REAL,changed REAL,op TEXT,tid TEXT,oh TEXT,oa TEXT,mid TEXT,oid TEXT)""")
+    db.commit()
+    return db
+
+def _quote(data,j,i,market,catalog,now):
+    identity=_identity(i)
+    if not all(identity) or identity[2]==identity[3]:return "IDs não comprovados",None
+    if not isinstance(data,dict) or _identity(data)!=identity:return "IDs payload não comprovados",None
+    for item in (i,data):
+        t=_instante_iso(item.get("startTime"))
+        if t is None or abs(t-j["timestamp"])>300:return "hora não comprovada",None
+    prices={}
+    st,_,_,available,fresh,amb=_inspect(data,j,i,now,catalog,diagnostic=True,
+        target_quotes=prices,quote_targets=(market,))
+    if market in amb:return "mercado ambíguo",None
+    if market not in available:return "mercado não identificado",None
+    if market not in fresh:return "timestamp não recente",None
+    price,stamp,mid,oid=prices[market]
+    meta=catalog.get(mid,{})
+    names=TOTALS if market.startswith(("Under ","Over ")) else NAMES.get(market,set())
+    if _normalizar(meta.get("name")) not in names:return "rótulo de mercado não comprovado",None
+    changed=_instante_iso(stamp)
+    if changed is None or not 0<=now.timestamp()-changed<=MAX_AGE:
+        return "timestamp fora de 60 min",None
+    if not isfinite(price) or not 1<price<1000:return "preço inválido",None
+    return "observada",(now.timestamp(),price,changed,*identity,mid,oid)
+
+def _pending(r3,path,now):
+    if not Path(r3).is_file():return []
+    with closing(_connect(r3)) as db:
+        rows=[dict(r) for r in db.execute("""SELECT * FROM predictions WHERE day=? AND state='pending' AND sent=0
+            AND ko>=? AND ko<=? ORDER BY ko,rank""",
+            (now.date().isoformat(),now.timestamp()+MIN_LEAD,now.timestamp()+9000))]
+    if Path(path).is_file():
+        with closing(_ro(path)) as db:
+            attempted={r[0] for r in db.execute("SELECT id FROM quotes WHERE day=?",(now.date().isoformat(),))}
+        rows=[r for r in rows if r["id"] not in attempted]
+    return rows[:BATCH]
+
+def _finish(db,r,state,quote=None):
+    with db:
+        if quote is None:
+            db.execute("UPDATE quotes SET state=? WHERE id=? AND state='running'",(state,r["id"]))
+        else:
+            db.execute("""UPDATE quotes SET state=?,observed=?,price=?,changed=?,op=?,tid=?,oh=?,oa=?,mid=?,oid=?
+                WHERE id=? AND state='running'""",(state,*quote,r["id"]))
+
+def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,sessao=None):
+    now=now or datetime.now(TZ);clock=clock or (lambda:datetime.now(TZ));mono=mono or monotonic
+    pending=_pending(r3,path,now)
+    if not pending or prioridade():return
+    if getattr(odds,"provider",None)!="oddspapi" or getattr(odds,"papi_bookmaker",None)!="betano.pt" or not getattr(odds,"configurada",False):return
+    if not permite("ODDS_AUTO",RESERVE):return
+    start=mono()
+    catalog,_,_=_cache_info(b2,now)
+    if not catalog and Path(p2).is_file():
+        refresh(p2,b2,odds,permite,prioridade,now,clock)
+        catalog,_,_=_cache_info(b2,clock())
+    if not catalog:return
+    current=clock()
+    if current.date()!=now.date() or prioridade() or mono()-start>=SECONDS:return
+    with closing(_db(path)) as db:
+        claimed=[]
+        with db:
+            for r in pending:
+                if r["ko"]-current.timestamp()<MIN_LEAD:continue
+                if db.execute("INSERT OR IGNORE INTO quotes(id,day,attempted,state) VALUES(?,?,?,'running')",
+                              (r["id"],r["day"],current.timestamp())).rowcount:claimed.append(r)
+        if not claimed:return
+        def cb(jogos,fixtures,n,a,ids):
+            _,eligible,_,_,_=_sample(jogos,fixtures,n,a,ids)
+            pairs={j["event_id"]:(j,i) for j,i in eligible}
+            ctx=getattr(odds,"contexto_operacao",None)
+            for r in claimed:
+                pair=pairs.get(r["id"])
+                if not pair or not _same(r,pair[0]):
+                    _finish(db,r,"identidade não comprovada");continue
+                j,i=pair
+                if not all(_identity(i)) or _identity(i)[2]==_identity(i)[3]:
+                    _finish(db,r,"IDs não comprovados");continue
+                cur=clock()
+                if cur.date()!=now.date() or r["ko"]-cur.timestamp()<MIN_LEAD or mono()-start>=SECONDS or prioridade() or not permite("ODDS_AUTO",RESERVE):
+                    _finish(db,r,"janela/quota/CLV");continue
+                try:
+                    with (ctx("MANUAL") if callable(ctx) else nullcontext()):
+                        data=odds._get_papi("/odds",{"fixtureId":str(i["fixtureId"]),"bookmakers":"betano.pt","oddsFormat":"decimal","language":"en","verbosity":3})
+                    cur=clock()
+                    if cur.date()!=now.date() or r["ko"]-cur.timestamp()<MIN_LEAD:
+                        _finish(db,r,"janela encerrada");continue
+                    st,q=_quote(data,j,i,r["market"],catalog,cur)
+                    _finish(db,r,st,q)
+                except Exception:
+                    _finish(db,r,"erro técnico")
+                    break
+            return ["R4 auditoria de preços isolada."]
+        try:
+            relatorio_identidade_shadow(odds,lambda op,res:not prioridade() and permite(op,max(RESERVE,res)),
+                agora=current,sessao=sessao,recolher=cb,alvo_data=now.date())
+        finally:
+            for r in claimed:_finish(db,r,"catálogo/consulta interrompida")
+
+def describe(path,r,now):
+    if not Path(path).is_file():return None
+    with closing(_ro(path)) as db:
+        q=db.execute("SELECT * FROM quotes WHERE id=? AND day=?",(r["id"],r["day"])).fetchone()
+    if not q:return None
+    if q["state"]!="observada":
+        return "Odd Betano PT não validada: "+q["state"]+". Sem VALUE."
+    if (not 0<=now.timestamp()-q["observed"]<=SEND_AGE or
+            not 0<=now.timestamp()-q["changed"]<=MAX_AGE):
+        return "Observação Betano PT fora da janela de frescura; sem VALUE."
+    p=r["prob"];price=q["price"]
+    ev=p*price-1
+    minimum=1.05/p
+    return (f"Betano PT via OddsPapi: {price:.2f} | observada {datetime.fromtimestamp(q['observed'],TZ):%H:%M}\n"
+            f"Última alteração indicada: {(now.timestamp()-q['changed'])/60:.0f} min | odd mínima teórica {minimum:.3f}\n"
+            f"Margem estimada pelo modelo: {ev:+.1%} | {'atinge limiar teórico de 5%' if price>=minimum else 'abaixo do limiar teórico de 5%'}\n"
+            "Preço observado no fornecedor, não confirmado no site. Modelo experimental; sem indicação de aposta.")
+
+def status(path,now=None):
+    now=now or datetime.now(TZ)
+    title="💬 R4 — ODDS BETANO | OWNER SHADOW"
+    if not Path(path).is_file():return title+"\nAinda sem consultas R4."
+    with closing(_ro(path)) as db:
+        rows=db.execute("SELECT state,count(*) FROM quotes WHERE day=? GROUP BY state",(now.date().isoformat(),)).fetchall()
+    return title+"\n"+("\n".join(f"• {r[0]}: {r[1]}" for r in rows) or "Sem consultas hoje.")+"\n🔒 Observações independentes; sem ROI/CLV ou promoção."
