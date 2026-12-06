@@ -300,7 +300,23 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                            for p in self.previsoes.dados.get("previsoes", []) if isinstance(p, dict))
             # Do not deliver a second, experimental stream once production recovers.
             if not official:
-                deliver(path, now, lambda msg: self.enviar_mensagem(self.chat_id, msg))
+                from api_football_recovery_odds_shadow import step as odds_step, describe
+                root = path.parent
+                quote_path = root / "af_r4_quotes_shadow.sqlite3"
+                # Never share the AF worker's session or compete with official CLV.
+                # A failed odds lookup must not stop pregame R3 delivery.
+                if path.is_file() and not self._af_shadow_ocupado():
+                    try:
+                        prioridade = lambda: bool(self._selecoes_clv_proximas() or self._selecoes_clv_proximas(tardio=True))
+                        odds_step(path, quote_path, root / "af_b1_shadow.sqlite3",
+                                  root / "af_p2_shadow.sqlite3", self.odds,
+                                  self._quota_permite_captura, prioridade, now=now)
+                    except Exception:
+                        logging.warning("AF_R4_SHADOW | odds indisponíveis; R3 continua")
+                now = datetime.now(TZ_PORTUGAL)
+                today = now.date().isoformat()
+                deliver(path, now, lambda msg: self.enviar_mensagem(self.chat_id, msg),
+                        quote=lambda r,t: describe(quote_path,r,t))
             if self._af_shadow_ocupado():
                 return
             tick = time.monotonic()
@@ -2596,7 +2612,9 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                 self.enviar_mensagem(chat_id, "⛔ Volume persistente indisponível.")
                 return
             from api_football_recovery_auto_shadow import status
-            self.enviar_mensagem(chat_id, status(path.with_name("af_r3_recovery_shadow.sqlite3")))
+            from api_football_recovery_odds_shadow import status as odds_status
+            self.enviar_mensagem(chat_id, status(path.with_name("af_r3_recovery_shadow.sqlite3")) +
+                                "\n\n" + odds_status(path.with_name("af_r4_quotes_shadow.sqlite3")))
             return
 
         if comando == "/api_football_recuperacao_teste":

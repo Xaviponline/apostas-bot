@@ -108,16 +108,21 @@ def _target_match(target,meta,label,j):
     if target=="Ambas Marcam":return name in {"yes","sim"}
     if target=="Vitória Casa":return name in {"1","home",_normalizar(j["casa"])}
     if target=="Vitória Fora":return name in {"2","away",_normalizar(j["fora"])}
+    if target=="1X (Casa ou Empate)":return name in {"1x","home or draw","home draw","1 or x","1 x"}
+    if target=="X2 (Empate ou Fora)":return name in {"x2","draw or away","draw away","x or 2","x 2"}
     return False
 
-def _inspect(data,j,i,now,catalog,diagnostic=False,target_ages=None):
-    counts=Counter();families=set();targets=defaultdict(list);ages=defaultdict(list)
+def _inspect(data,j,i,now,catalog,diagnostic=False,target_ages=None,target_quotes=None,quote_targets=()):
+    counts=Counter();families=set();targets=defaultdict(list);ages=defaultdict(list);quotes=defaultdict(list)
+    checked_targets=tuple(dict.fromkeys(TARGETS+tuple(quote_targets))) if target_quotes is not None else TARGETS
     def result(state):
         available={t for t,v in targets.items() if len(v)==1}
         fresh={t for t,v in targets.items() if len(v)==1 and v[0] is None}
         ambiguous={t for t,v in targets.items() if len(v)>1}
         if target_ages is not None:
             target_ages.update({k:v[0] for k,v in ages.items() if k in available and len(v)==1})
+        if target_quotes is not None:
+            target_quotes.update({k:v[0] for k,v in quotes.items() if k in available and len(v)==1})
         return state,counts,families,available,fresh,ambiguous
     if not isinstance(data,dict) or _id(data.get("fixtureId"))!=_id(i.get("fixtureId")):
         return result("ID/payload não comprovado")
@@ -166,9 +171,11 @@ def _inspect(data,j,i,now,catalog,diagnostic=False,target_ages=None):
                 counts[freshness or "recentes"]+=1
                 if not meta or p.get("playerName"):continue
                 label=meta.get("outcomes",{}).get(str(oid))
-                for target in TARGETS:
+                for target in checked_targets:
                     if _target_match(target,meta,label,j):
                         targets[target].append(freshness)
+                        if target_quotes is not None:
+                            quotes[target].append((price,p.get("bookmakerChangedAt") or p.get("changedAt"),str(mid),str(oid)))
                         if target_ages is not None:
                             from odds_identidade_guard import _instante_iso
                             stamp=_instante_iso(p.get("bookmakerChangedAt") or p.get("changedAt"))
