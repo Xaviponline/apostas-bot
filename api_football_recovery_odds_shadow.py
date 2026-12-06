@@ -13,7 +13,9 @@ import sqlite3
 from fonte_api_football_shadow import TZ
 from api_football_recovery_auto_shadow import _connect,MIN_LEAD
 from api_football_painel_shadow import _same,_ro
-from api_football_betano_alargado_shadow import _sample,_inspect
+from api_football_betano_alargado_shadow import _inspect
+from api_football_r4_equivalences import pairs as eligible_pairs,names_match
+from api_football_identidade_shadow import _par_controlado
 from api_football_freshness_shadow import _identity
 from api_football_identidade_shadow import relatorio_identidade_shadow
 from api_football_panel_auto_shadow import _cache_info,refresh
@@ -50,9 +52,11 @@ def _quote(data,j,i,market,catalog,now):
     for item in (i,data):
         t=_instante_iso(item.get("startTime"))
         if t is None or abs(t-j["timestamp"])>300:return "hora não comprovada",None
+    if _par_controlado(j['casa'],j['fora'])!=_par_controlado(i.get('participant1Name'),i.get('participant2Name')):
+        if not names_match(j,i,data):return "nomes payload não comprovados",None
     prices={}
     st,_,_,available,fresh,amb=_inspect(data,j,i,now,catalog,diagnostic=True,
-        target_quotes=prices,quote_targets=(market,))
+        target_quotes=prices,quote_targets=(market,),pair_check=names_match)
     if market in amb:return "mercado ambíguo",None
     if market not in available:return "mercado não identificado",None
     if market not in fresh:return "timestamp não recente",None
@@ -109,8 +113,7 @@ def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,ses
                               (r["id"],r["day"],current.timestamp())).rowcount:claimed.append(r)
         if not claimed:return
         def cb(jogos,fixtures,n,a,ids):
-            _,eligible,_,_,_=_sample(jogos,fixtures,n,a,ids)
-            pairs={j["event_id"]:(j,i) for j,i in eligible}
+            pairs=eligible_pairs(jogos,fixtures,n,a,ids,Path(r3).parent / "af_mapa_shadow.sqlite3")
             ctx=getattr(odds,"contexto_operacao",None)
             for r in claimed:
                 pair=pairs.get(r["id"])
