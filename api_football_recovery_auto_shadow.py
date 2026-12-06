@@ -159,7 +159,7 @@ def run(path,generate,settle,agora=None,sessao=None,clock=None):
             messages.append(_settle(db,now,sessao,clock))
         return "\n\n".join(x for x in messages if x) or "ℹ️ R3 já reclamado; sem novos pedidos."
 
-def deliver(path,now,send):
+def deliver(path,now,send,quote=None):
     """Polling thread; one pregame message per tick; no API/odds calls here.
     At-least-once on ambiguous Telegram failure, marked only after success.
     """
@@ -173,7 +173,12 @@ def deliver(path,now,send):
              f"#{r['rank']} • {r['name']}\n{r['league']} | {datetime.fromtimestamp(r['ko'],TZ):%H:%M}\n"
              f"Mercado em teste: {r['market']} | estimativa {r['prob']:.1%}\n"
              f"Congelada às {datetime.fromtimestamp(r['captured'],TZ):%H:%M} | AF {r['id']}\n"
-             "Sem odd Betano validada, sem VALUE, sem indicação de aposta. Horário da captura, não reconfirmado.")
+             "Horário da captura; sem indicação de aposta.\n")
+        detail=None
+        if quote is not None:
+            try:detail=quote(r,now)
+            except Exception:logging.warning("AF_R4_SHADOW | consulta local indisponível")
+        msg+=detail or "Sem odd Betano validada, sem VALUE, sem indicação de aposta. Horário da captura, não reconfirmado."
         send(msg)
     with closing(_connect(path,True)) as db:
         with db:db.execute("UPDATE predictions SET sent=1 WHERE id=?",(r["id"],))
