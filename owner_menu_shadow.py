@@ -17,7 +17,8 @@ BUTTONS=(
     ("💎 VALUE experimental","💬 Estado das odds"),
     ("📊 Resultados","📈 Desempenho"),
     ("🌍 Campeonatos","🧠 Modelo H1"),
-    ("🛠 Estado do sistema","🏠 Menu principal"),
+    ("🧪 Banca virtual","🛠 Estado do sistema"),
+    ("🏠 Menu principal",),
 )
 ACTIONS={
     "📋 Análises de hoje":"today",
@@ -28,13 +29,14 @@ ACTIONS={
     "📈 Desempenho":"performance",
     "🌍 Campeonatos":"leagues",
     "🧠 Modelo H1":"h1",
+    "🧪 Banca virtual":"paper",
     "🛠 Estado do sistema":"system",
     "🏠 Menu principal":"menu",
 }
 COMMANDS={
     "/r3_hoje":"today","/r3_top5":"top","/r3_value":"value",
     "/r3_resultados":"results","/r3_performance":"performance",
-    "/r3_ligas":"leagues","/menu":"menu",
+    "/r3_ligas":"leagues","/r3_banca":"paper","/menu":"menu",
 }
 
 def keyboard():

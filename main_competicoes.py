@@ -315,8 +315,17 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                         logging.warning("AF_R4_SHADOW | odds indisponíveis; R3 continua")
                 now = datetime.now(TZ_PORTUGAL)
                 today = now.date().isoformat()
-                deliver(path, now, lambda msg: self.enviar_mensagem(self.chat_id, msg),
+                delivered = deliver(path, now, lambda msg: self.enviar_mensagem(self.chat_id, msg),
                         quote=lambda r,t: describe(quote_path,r,t))
+                # First-stream delivery has priority over the extra observation.
+                if not delivered and path.is_file() and not self._af_shadow_ocupado():
+                    try:
+                        prioridade = lambda: bool(self._selecoes_clv_proximas() or self._selecoes_clv_proximas(tardio=True))
+                        odds_step(path, root / "af_r4_near_shadow.sqlite3", root / "af_b1_shadow.sqlite3",
+                                  root / "af_p2_shadow.sqlite3", self.odds, self._quota_permite_captura,
+                                  prioridade, now=datetime.now(TZ_PORTUGAL), first_path=quote_path)
+                    except Exception:
+                        logging.warning("AF_R4_NEAR_SHADOW | segunda observação indisponível")
             if self._af_shadow_ocupado():
                 return
             tick = time.monotonic()
@@ -2212,6 +2221,9 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                 from api_football_recovery_auto_shadow import status
                 from api_football_recovery_odds_shadow import status as odds_status
                 resposta = status(path.with_name("af_r3_recovery_shadow.sqlite3")) + "\n\n" + odds_status(path.with_name("af_r4_quotes_shadow.sqlite3"))
+            elif action == "paper":
+                from api_football_paper_shadow import report
+                resposta = report(path.parent)
             elif action == "h1":
                 from api_football_h_coorte import relatorio_h
                 resposta = relatorio_h(path)
