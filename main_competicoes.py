@@ -2185,31 +2185,45 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             job = self._af_shadow_job = AFShadowJob()
         job.iniciar(chat_id, nome, funcao, self.enviar_mensagem)
 
+    def _owner_menu_private(self, chat_id, user_id):
+        # The configured admin destination may be a group/channel. The menu
+        # is exclusively a private view for the same authenticated owner.
+        return bool(self.owner_id and self.chat_id and user_id == self.owner_id and chat_id == user_id)
+
     def _owner_menu_action(self, chat_id, user_id, action):
-        if not self._e_owner_admin(chat_id, user_id) or chat_id != user_id:
+        if not self._owner_menu_private(chat_id, user_id):
             return
         from owner_menu_shadow import keyboard, intro, render
         if action == "menu":
-            self.api("sendMessage", {"chat_id":chat_id, "text":intro(), "reply_markup":keyboard()})
-            return
-        commands = {"odds":"/api_football_recuperacao_auto_status",
-                    "h1":"/api_football_h_status","system":"/monitor_status"}
-        if action in commands:
-            self.processar_comando(chat_id, commands[action], user_id=user_id)
+            try:
+                self.api("sendMessage", {"chat_id":chat_id, "text":intro(), "reply_markup":keyboard()})
+                logging.info("OWNER_MENU | teclado enviado")
+            except (requests.RequestException, RuntimeError, ValueError):
+                logging.warning("OWNER_MENU | envio do teclado recusado; alternativa textual")
+                self.enviar_mensagem(chat_id, intro()+"\n/menu • /r3_hoje • /r3_top5 • /r3_value • /r3_resultados • /r3_performance • /r3_ligas")
             return
         try:
             path = self._h_shadow_path()
-            resposta = render(path.parent, action) if path else "⛔ Volume persistente indisponível."
-        except (OSError, ValueError, TypeError, KeyError, RuntimeError, ArithmeticError):
-            resposta = "⚠️ Consulta local indisponível; nenhum histórico foi alterado."
+            if action == "system":
+                resposta = self._monitor.relatorio(self._agenda_analise_diaria, self._backups)
+            elif path is None:
+                resposta = "⛔ Volume persistente indisponível."
+            elif action == "odds":
+                from api_football_recovery_auto_shadow import status
+                from api_football_recovery_odds_shadow import status as odds_status
+                resposta = status(path.with_name("af_r3_recovery_shadow.sqlite3")) + "\n\n" + odds_status(path.with_name("af_r4_quotes_shadow.sqlite3"))
+            elif action == "h1":
+                from api_football_h_coorte import relatorio_h
+                resposta = relatorio_h(path)
+            else:
+                resposta = render(path.parent, action)
         except Exception:
             logging.warning("OWNER_MENU | consulta local indisponível")
             resposta = "⚠️ Consulta local indisponível; nenhum histórico foi alterado."
         self.enviar_mensagem(chat_id, resposta)
 
     def processar_texto_menu(self, chat_id, texto, user_id=None):
-        # Exact allowlist only; never execute arbitrary command text from keyboard.
-        if not self._e_owner_admin(chat_id, user_id) or chat_id != user_id:
+        if not self._owner_menu_private(chat_id, user_id):
             return
         from owner_menu_shadow import ACTIONS
         action = ACTIONS.get(texto)
@@ -2227,15 +2241,16 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
 
         owner_admin = self._e_owner_admin(chat_id, user_id)
 
-        if owner_admin and chat_id == user_id:
-            from owner_menu_shadow import COMMANDS
-            if comando in COMMANDS:
-                if argumentos.strip():
-                    self.enviar_mensagem(chat_id, "Escolhe uma opção sem argumentos.")
-                    return
-                self._owner_menu_action(chat_id, user_id, COMMANDS[comando])
-                return
         if comando == "/menu" or comando.startswith("/r3_"):
+            if self._owner_menu_private(chat_id, user_id):
+                from owner_menu_shadow import COMMANDS
+                action = COMMANDS.get(comando)
+                if action and not argumentos.strip():
+                    self._owner_menu_action(chat_id, user_id, action)
+                else:
+                    self.enviar_mensagem(chat_id, "Usa /menu para escolher uma opção.")
+            elif owner_admin:
+                self.enviar_mensagem(chat_id, "🔒 O painel pessoal é privado. Abre a conversa direta com o bot e envia /menu.")
             return
 
         if comando in {"/start", "/ajuda"} and not owner_admin:
