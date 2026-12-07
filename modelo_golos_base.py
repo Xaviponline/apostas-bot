@@ -1,4 +1,13 @@
-"""Pure shared football math. No providers, HTTP, persistence or credentials.\n\nExtracted unchanged from the legacy ESPN class for API-Football and historical\ncompatibility. Provider retirement must not change existing probabilities.\n"""\nfrom math import exp, factorial\n\n\nclass ModeloGolosBase:\n    @staticmethod
+"""Pure shared football math. No providers, HTTP, persistence or credentials.
+
+Extracted unchanged from the legacy ESPN class for API-Football and historical
+compatibility. Provider retirement must not change existing probabilities.
+"""
+from math import exp, factorial
+
+
+class ModeloGolosBase:
+    @staticmethod
     def _ultimos_time(partidas, team_id, local=None, limite=8):
         encontrados = []
         for p in partidas:
