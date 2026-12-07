@@ -14,6 +14,7 @@ from api_football_motor_shadow import _fixture, _historico, _analise, RESERVE
 from api_football_forca_shadow import UNIVERSO
 from api_football_identidade_shadow import chave_prioridade, categoria
 from analisador_inteligente import AnalisadorInteligente
+from api_football_weighted_strength import fit as weighted_fit, predict as weighted_predict
 
 MAX_LEAGUES = 30
 MAX_SECONDS = 90
@@ -99,6 +100,7 @@ def report(agora=None, sessao=None, clock=None, capture=None):
     selected, analysed = [], []
     failures, exclusions = Counter(), Counter()
     calls = valid = 0
+    weighted_errors = 0
     for lid, season in choices:
         current = clock().astimezone(TZ)
         if monotonic()>=deadline or current.date()!=day:
@@ -118,6 +120,13 @@ def report(agora=None, sessao=None, clock=None, capture=None):
         if hist is None:
             failures["histórico inválido"] += 1
             continue
+        # Reuse the same archive for W1, with a fixed maximum 180 days.
+        wf = None
+        if capture is not None:
+            try:
+                wf = weighted_fit(hist,now,lid,season)
+            except (ValueError,TypeError,KeyError,ArithmeticError):
+                weighted_errors += 1
         # The model sees only prior local days, within the legacy 70-day window.
         hist = [p for p in hist if p["timestamp"]>=min_history
                 and datetime.fromtimestamp(p["timestamp"],TZ).date()<day]
@@ -133,6 +142,13 @@ def report(agora=None, sessao=None, clock=None, capture=None):
             # Only the pure V1.2 ranking/filter function; no official instance.
             s = model._melhor_selecao(a)
             if s is not None:
+                if wf is not None:
+                    try:
+                        candidate=weighted_predict(j,wf,now)
+                        if candidate is not None:
+                            s=dict(s,weighted_candidate=candidate)
+                    except (ValueError,TypeError,KeyError,ArithmeticError):
+                        weighted_errors += 1
                 selected.append((s,j))
     current = clock().astimezone(TZ)
     if current.date()!=day:
@@ -154,6 +170,7 @@ def report(agora=None, sessao=None, clock=None, capture=None):
         # Callback rechecks the actual clock and writes solely to its own DB.
         saved = capture(day, top, current)
         lines.append(f"🧾 R3: {saved} análises experimentais congeladas.")
+        lines.append(f"🧠 W1: {sum('weighted_candidate' in s for s,j in top)}/{len(top)} candidatos calculados | erros isolados {weighted_errors}; sem substituir o R3.")
     if top:
         lines.append("📋 Exemplos de calendário elegível (sem indicação de aposta):")
         for _,j in top[:5]:
