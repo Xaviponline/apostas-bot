@@ -95,8 +95,13 @@ def render(root,action,now=None):
             quotes=_quotes(r4,day)
             rows=[r for r in rows if _usable(quotes.get(r["id"]),r,now) and r["prob"]*quotes[r["id"]]["price"]-1>=.05]
             lines.append("Só jogos futuros com observação R4 dentro dos limites atuais e margem estimada ≥5%.")
+        comparisons={}
+        if action in {"today","top"}:
+            from api_football_weighted_view import details
+            comparisons=details(r3,day)
         for r in rows:
             lines.append(_line(r,now))
+            if r["id"] in comparisons:lines.append(comparisons[r["id"]])
             if action=="value":
                 detail=describe(r4,r,now)
                 if detail:lines.append(detail)
@@ -124,5 +129,8 @@ def render(root,action,now=None):
             rate=f"{c['wins']/n:.0%}" if n else "n/a"
             lines.append(f"• {k}: {c['total']} registos | {c['wins']}✅ {c['losses']}❌ | acerto {rate} ({n} liquidados) | pendentes {c['pending']} | anulados {c['void']}")
         if not groups:lines.append("Ainda sem registos.")
+        if action=="performance":
+            from api_football_weighted_view import report
+            lines.append(report(r3))
         return "\n".join(lines+["🔒 Amostra experimental; taxa de acerto não demonstra vantagem financeira. Sem ROI/CLV."])
     raise ValueError("unknown view")
