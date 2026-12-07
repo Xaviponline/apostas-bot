@@ -2185,6 +2185,37 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             job = self._af_shadow_job = AFShadowJob()
         job.iniciar(chat_id, nome, funcao, self.enviar_mensagem)
 
+    def _owner_menu_action(self, chat_id, user_id, action):
+        if not self._e_owner_admin(chat_id, user_id) or chat_id != user_id:
+            return
+        from owner_menu_shadow import keyboard, intro, render
+        if action == "menu":
+            self.api("sendMessage", {"chat_id":chat_id, "text":intro(), "reply_markup":keyboard()})
+            return
+        commands = {"odds":"/api_football_recuperacao_auto_status",
+                    "h1":"/api_football_h_status","system":"/monitor_status"}
+        if action in commands:
+            self.processar_comando(chat_id, commands[action], user_id=user_id)
+            return
+        try:
+            path = self._h_shadow_path()
+            resposta = render(path.parent, action) if path else "⛔ Volume persistente indisponível."
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError, ArithmeticError):
+            resposta = "⚠️ Consulta local indisponível; nenhum histórico foi alterado."
+        except Exception:
+            logging.warning("OWNER_MENU | consulta local indisponível")
+            resposta = "⚠️ Consulta local indisponível; nenhum histórico foi alterado."
+        self.enviar_mensagem(chat_id, resposta)
+
+    def processar_texto_menu(self, chat_id, texto, user_id=None):
+        # Exact allowlist only; never execute arbitrary command text from keyboard.
+        if not self._e_owner_admin(chat_id, user_id) or chat_id != user_id:
+            return
+        from owner_menu_shadow import ACTIONS
+        action = ACTIONS.get(texto)
+        if action:
+            self._owner_menu_action(chat_id, user_id, action)
+
     def processar_comando(self, chat_id, texto, user_id=None, update_id=None):
         comando_original, _, argumentos = texto.strip().partition(" ")
         comando = comando_original
@@ -2195,6 +2226,17 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             comando = base
 
         owner_admin = self._e_owner_admin(chat_id, user_id)
+
+        if owner_admin and chat_id == user_id:
+            from owner_menu_shadow import COMMANDS
+            if comando in COMMANDS:
+                if argumentos.strip():
+                    self.enviar_mensagem(chat_id, "Escolhe uma opção sem argumentos.")
+                    return
+                self._owner_menu_action(chat_id, user_id, COMMANDS[comando])
+                return
+        if comando == "/menu" or comando.startswith("/r3_"):
+            return
 
         if comando in {"/start", "/ajuda"} and not owner_admin:
             if chat_id != user_id:
