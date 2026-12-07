@@ -7,6 +7,7 @@ from contextlib import closing
 from datetime import datetime
 from math import isfinite
 from pathlib import Path
+import json
 import logging
 import os
 import sqlite3
@@ -33,6 +34,10 @@ def _connect(path,write=False):
             name TEXT NOT NULL,league TEXT NOT NULL,market TEXT NOT NULL,prob REAL NOT NULL,
             rank INTEGER NOT NULL,sent INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT 'pending',
             gh INTEGER,ga INTEGER);
+        CREATE TABLE IF NOT EXISTS weighted_w1(
+            id INTEGER PRIMARY KEY, version TEXT NOT NULL, captured REAL NOT NULL,
+            probs TEXT NOT NULL, lh REAL NOT NULL, la REAL NOT NULL,
+            n INTEGER NOT NULL, weight REAL NOT NULL, home_weight REAL NOT NULL, away_weight REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS settle_runs(day TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS settle_dates(day TEXT PRIMARY KEY,last_attempt TEXT NOT NULL);
         """)
@@ -80,6 +85,20 @@ def _freeze(db,day,top,now,slot,clock):
                 (j["event_id"],day.isoformat(),j["liga_codigo"],j["season"],j["casa_id"],j["fora_id"],
                  j["timestamp"],actual.timestamp(),j["casa"]+" vs "+j["fora"],j["liga"],m,p,rank))
             saved+=c.rowcount
+            # Only a genuinely new pregame R3 record can carry a W1 candidate.
+            candidate=s.get("weighted_candidate")
+            if c.rowcount and candidate is not None:
+                from api_football_weighted_strength import VERSION
+                probs=candidate["probabilities"]
+                numeric=("lh","la","weight","home_weight","away_weight")
+                if (candidate["version"]==VERSION and m in probs and
+                    all(type(v) in (float,int) and isfinite(v) and 0<=v<=1 for v in probs.values()) and
+                    all(type(candidate[k]) in (float,int) and isfinite(candidate[k]) and candidate[k]>0 for k in numeric)
+                    and type(candidate["n"]) is int and candidate["n"]>=20):
+                    db.execute("""INSERT INTO weighted_w1 VALUES(?,?,?,?,?,?,?,?,?)""",
+                        (j["event_id"],VERSION,actual.timestamp(),json.dumps(probs,allow_nan=False),
+                         candidate["lh"],candidate["la"],candidate["n"],candidate["weight"],
+                         candidate["home_weight"],candidate["away_weight"]))
         if clock().astimezone(TZ).date()!=day:raise RuntimeError("day rollover")
         db.execute("UPDATE runs SET state='complete' WHERE day=? AND slot=?",(day.isoformat(),slot))
         return saved
@@ -174,6 +193,12 @@ def deliver(path,now,send,quote=None):
              f"Mercado em teste: {r['market']} | estimativa {r['prob']:.1%}\n"
              f"Congelada às {datetime.fromtimestamp(r['captured'],TZ):%H:%M} | AF {r['id']}\n"
              "Horário da captura; sem indicação de aposta.\n")
+        try:
+            from api_football_weighted_view import detail as weighted_detail
+            comparison=weighted_detail(db,r)
+            if comparison:msg+=comparison+"\n"
+        except Exception:
+            logging.warning("AF_W1_SHADOW | comparação local indisponível")
         detail=None
         if quote is not None:
             try:detail=quote(r,now)
