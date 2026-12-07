@@ -95,7 +95,7 @@ def _freeze(db,day,top,now,slot,clock):
                     all(type(v) in (float,int) and isfinite(v) and 0<=v<=1 for v in probs.values()) and
                     all(type(candidate[k]) in (float,int) and isfinite(candidate[k]) and candidate[k]>0 for k in numeric)
                     and type(candidate["n"]) is int and candidate["n"]>=20):
-                    db.execute("""INSERT INTO weighted_w1 VALUES(?,?,?,?,?,?,?,?,?)""",
+                    db.execute("""INSERT INTO weighted_w1(id,version,captured,probs,lh,la,n,weight,home_weight,away_weight) VALUES(?,?,?,?,?,?,?,?,?,?)""",
                         (j["event_id"],VERSION,actual.timestamp(),json.dumps(probs,allow_nan=False),
                          candidate["lh"],candidate["la"],candidate["n"],candidate["weight"],
                          candidate["home_weight"],candidate["away_weight"]))
