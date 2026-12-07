@@ -26,6 +26,9 @@ BATCH=4
 MAX_AGE=3600
 SEND_AGE=600
 SECONDS=40
+NEAR_MIN=1800
+NEAR_MAX=3600
+NEAR_BATCH=2
 # Explicit full-match market labels, on top of existing strict B2 checks.
 NAMES={
     "Vitória Casa":{"full time result","match result","1x2"},
@@ -70,17 +73,17 @@ def _quote(data,j,i,market,catalog,now):
     if not isfinite(price) or not 1<price<1000:return "preço inválido",None
     return "observada",(now.timestamp(),price,changed,*identity,mid,oid)
 
-def _pending(r3,path,now):
+def _pending(r3,path,now,near=False):
     if not Path(r3).is_file():return []
     with closing(_connect(r3)) as db:
-        rows=[dict(r) for r in db.execute("""SELECT * FROM predictions WHERE day=? AND state='pending' AND sent=0
+        rows=[dict(r) for r in db.execute("""SELECT * FROM predictions WHERE day=? AND state='pending' AND sent=?
             AND ko>=? AND ko<=? ORDER BY ko,rank""",
-            (now.date().isoformat(),now.timestamp()+MIN_LEAD,now.timestamp()+9000))]
+            (now.date().isoformat(),int(near),now.timestamp()+(NEAR_MIN if near else MIN_LEAD),now.timestamp()+(NEAR_MAX if near else 9000)))]
     if Path(path).is_file():
         with closing(_ro(path)) as db:
             attempted={r[0] for r in db.execute("SELECT id FROM quotes WHERE day=?",(now.date().isoformat(),))}
         rows=[r for r in rows if r["id"] not in attempted]
-    return rows[:BATCH]
+    return rows[:NEAR_BATCH if near else BATCH]
 
 def _finish(db,r,state,quote=None):
     with db:
@@ -90,9 +93,20 @@ def _finish(db,r,state,quote=None):
             db.execute("""UPDATE quotes SET state=?,observed=?,price=?,changed=?,op=?,tid=?,oh=?,oa=?,mid=?,oid=?
                 WHERE id=? AND state='running'""",(state,*quote,r["id"]))
 
-def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,sessao=None):
+def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,sessao=None,first_path=None):
+    # A separate database is mandatory for the second capture. Never overwrite
+    # a first observation or reconstruct a missed first observation.
+    near=first_path is not None
+    if near and Path(path).resolve()==Path(first_path).resolve():raise ValueError("near requires separate storage")
+    def in_window(r,t):
+        lead=r["ko"]-t.timestamp()
+        return t.date()==now.date() and (NEAR_MIN<=lead<=NEAR_MAX if near else MIN_LEAD<=lead<=9000)
+    first={}
+    if near and Path(first_path).is_file():
+        with closing(_ro(first_path)) as db:
+            first={r["id"]:dict(r) for r in db.execute("SELECT * FROM quotes WHERE day=? AND state='observada'",(now.date().isoformat() if now else datetime.now(TZ).date().isoformat(),))}
     now=now or datetime.now(TZ);clock=clock or (lambda:datetime.now(TZ));mono=mono or monotonic
-    pending=_pending(r3,path,now)
+    pending=_pending(r3,path,now,near)
     if not pending or prioridade():return
     if getattr(odds,"provider",None)!="oddspapi" or getattr(odds,"papi_bookmaker",None)!="betano.pt" or not getattr(odds,"configurada",False):return
     if not permite("ODDS_AUTO",RESERVE):return
@@ -108,7 +122,7 @@ def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,ses
         claimed=[]
         with db:
             for r in pending:
-                if r["ko"]-current.timestamp()<MIN_LEAD:continue
+                if not in_window(r,current):continue
                 if db.execute("INSERT OR IGNORE INTO quotes(id,day,attempted,state) VALUES(?,?,?,'running')",
                               (r["id"],r["day"],current.timestamp())).rowcount:claimed.append(r)
         if not claimed:return
@@ -122,16 +136,21 @@ def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,ses
                 j,i=pair
                 if not all(_identity(i)) or _identity(i)[2]==_identity(i)[3]:
                     _finish(db,r,"IDs não comprovados");continue
+                old=first.get(r["id"])
+                if old and _identity(i)!=tuple(old[k] for k in ("op","tid","oh","oa")):
+                    _finish(db,r,"identidade divergente da primeira");continue
                 cur=clock()
-                if cur.date()!=now.date() or r["ko"]-cur.timestamp()<MIN_LEAD or mono()-start>=SECONDS or prioridade() or not permite("ODDS_AUTO",RESERVE):
+                if not in_window(r,cur) or mono()-start>=SECONDS or prioridade() or not permite("ODDS_AUTO",RESERVE):
                     _finish(db,r,"janela/quota/CLV");continue
                 try:
                     with (ctx("MANUAL") if callable(ctx) else nullcontext()):
                         data=odds._get_papi("/odds",{"fixtureId":str(i["fixtureId"]),"bookmakers":"betano.pt","oddsFormat":"decimal","language":"en","verbosity":3})
                     cur=clock()
-                    if cur.date()!=now.date() or r["ko"]-cur.timestamp()<MIN_LEAD:
+                    if not in_window(r,cur):
                         _finish(db,r,"janela encerrada");continue
                     st,q=_quote(data,j,i,r["market"],catalog,cur)
+                    if old and q and tuple(q[-2:])!=(old["mid"],old["oid"]):
+                        st,q="seleção divergente da primeira",None
                     _finish(db,r,st,q)
                 except Exception:
                     _finish(db,r,"erro técnico")
