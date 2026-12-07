@@ -79,6 +79,38 @@ class OwnerMenuTests(unittest.TestCase):
             b.processar_comando(45,"/r3_hoje",user_id=45)
             self.assertEqual(r.call_count,2)
 
+    def test_configured_group_and_private_owner_menu(self):
+        b=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
+        b.owner_id=45;b.chat_id=-100123;b.username=None
+        b.api=Mock();b.enviar_mensagem=Mock()
+        b._h_shadow_path=Mock(return_value=self.root/"h")
+        b.processar_comando(-100123,"/menu",user_id=44)
+        b.processar_comando(44,"/menu",user_id=44)
+        b.api.assert_not_called();b.enviar_mensagem.assert_not_called()
+        b.processar_comando(-100123,"/menu",user_id=45)
+        self.assertIn("conversa direta",b.enviar_mensagem.call_args.args[1])
+        b.api.assert_not_called()
+        b.processar_comando(45,"/menu",user_id=45)
+        self.assertEqual(b.api.call_args.args[1]["chat_id"],45)
+        self.assertIn("reply_markup",b.api.call_args.args[1])
+        b.processar_texto_menu(45,"📋 Análises de hoje",45)
+        self.assertIn("3/20 congeladas",b.enviar_mensagem.call_args.args[1])
+        b.processar_texto_menu(45,"💬 Estado das odds",45)
+        self.assertIn("R4",b.enviar_mensagem.call_args.args[1])
+        b.enviar_mensagem.reset_mock()
+        b.processar_texto_menu(-100123,"📋 Análises de hoje",45)
+        b.enviar_mensagem.assert_not_called()
+        # No group privilege expansion, even for the owner's private menu.
+        self.assertFalse(b._e_owner_admin(45,45))
+
+    def test_keyboard_rejection_falls_back_to_text(self):
+        b=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
+        b.owner_id=b.chat_id=45;b.username=None
+        b.api=Mock(side_effect=RuntimeError("Telegram rejected"))
+        b.enviar_mensagem=Mock()
+        b.processar_comando(45,"/menu",user_id=45)
+        self.assertIn("/r3_hoje",b.enviar_mensagem.call_args.args[1])
+
     def test_absent_db_not_created(self):
         p=self.root/"absent"
         self.assertIn("Sem análises",render(p,"today",NOW))
