@@ -853,6 +853,10 @@ class BotPremiumReal:
                             msg.get('from', {}).get('id'),
                             update['update_id'],
                         )
+                    elif texto:
+                        menu = getattr(self, "processar_texto_menu", None)
+                        if callable(menu) and isinstance(msg.get("chat"), dict) and msg["chat"].get("id") is not None:
+                            menu(msg["chat"]["id"], texto, msg.get("from", {}).get("id"))
                     self.gestor.marcar_update(update['update_id'])
                 if callable(entregar):
                     entregar()
