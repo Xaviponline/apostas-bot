@@ -91,3 +91,21 @@ class ScopedEquivalencesTests(unittest.TestCase):
         self.assertIsNone(_quote(dict(data,participant1Id="wrong"),j,i,"Under 2.5 Golos",CAT,NOW)[1])
         self.assertIsNone(_quote(data,j,i,"Under 3.5 Golos",CAT,NOW)[1])
         self.assertIsNone(_quote(payload(i,(NOW-timedelta(minutes=61)).isoformat()),j,i,"Under 2.5 Golos",CAT,NOW)[1])
+
+    def test_past_league_evidence_only_with_exact_current_names(self):
+        j,i=game((136,"Italy","Serie B","Italian Serie B","Home Alpha","Away Beta","Home Alpha","Away Beta"))
+        from api_football_identidade_shadow import categoria
+        past=[]
+        for n in range(6):
+            past.append({"af":str(100+n),"op":"past-"+str(n),
+                "day":(NOW.date()-timedelta(days=1+n//2)).isoformat(),
+                "af_liga":136,"op_liga":str(i["tournamentId"]),
+                "category":categoria(j),"exact":1,
+                "af_home":1000+n*2,"af_away":1001+n*2,
+                "op_home":"old-h"+str(n),"op_away":"old-a"+str(n)})
+        self.assertEqual(self.resolve([j],[i],history=past),{1:(j,i)})
+        self.assertFalse(self.resolve([j],[i],history=past[:5]))
+        self.assertFalse(self.resolve([j],[dict(i,participant2Name="Other Beta")],history=past))
+        self.assertFalse(self.resolve([j],[i,dict(i,fixtureId="second")],history=past))
+        self.assertFalse(self.resolve([j],[i],history=past+[dict(past[0],af="777",op="conflict",op_liga="other")]))
+        self.assertFalse(self.resolve([j],[i],history=[dict(r,day=NOW.date().isoformat()) for r in past]))
