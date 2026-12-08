@@ -93,7 +93,10 @@ class OwnerMenuTests(unittest.TestCase):
         b.processar_comando(45,"/menu",user_id=45)
         self.assertEqual(b.api.call_args.args[1]["chat_id"],45)
         self.assertIn("reply_markup",b.api.call_args.args[1])
-        b.processar_texto_menu(45,"📋 Análises de hoje",45)
+        # The fixture date is fixed; exercise the real renderer with its clock frozen.
+        with patch("owner_menu_shadow.datetime", wraps=datetime) as dt:
+            dt.now.return_value=NOW
+            b.processar_texto_menu(45,"📋 Análises de hoje",45)
         self.assertIn("3/20 congeladas",b.enviar_mensagem.call_args.args[1])
         b.processar_texto_menu(45,"💬 Estado das odds",45)
         self.assertIn("R4",b.enviar_mensagem.call_args.args[1])

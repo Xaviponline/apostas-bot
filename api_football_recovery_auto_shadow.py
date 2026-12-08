@@ -223,3 +223,26 @@ def status(path,now=None):
             f"Rondas hoje: "+(", ".join(f"{r['slot']:02d}h {r['state']}" for r in runs) or "nenhuma"),
             f"Total: {len(rows)} | liquidadas {len(done)} | acertos {wins} | falhas {len(done)-wins} | pendentes {sum(r['state']=='pending' for r in rows)} | anuladas {sum(r['state']=='void' for r in rows)}",
             "🔒 Separado do oficial; sem odds, VALUE, ROI ou promoção."])
+
+def round_complete(path,now):
+    """Read-only check of the actual daily R3 completion, not legacy markers."""
+    if path is None or not Path(path).is_file():return False
+    with closing(_connect(path)) as db:
+        return bool(db.execute("SELECT 1 FROM runs WHERE day=? AND state='complete'",
+                               (now.astimezone(TZ).date().isoformat(),)).fetchone())
+
+def daily_summary(path,now=None):
+    """Yesterday's immutable R3 results, separate from archived official history."""
+    from datetime import timedelta
+    now=(now or datetime.now(TZ)).astimezone(TZ)
+    day=(now.date()-timedelta(days=1)).isoformat()
+    title="📊 API-FOOTBALL R3 — "+day+" | OWNER experimental"
+    if path is None or not Path(path).is_file():return title+"\nAinda sem registos."
+    with closing(_connect(path)) as db:
+        rows=db.execute("SELECT * FROM predictions WHERE day=?",(day,)).fetchall()
+    done=[r for r in rows if r["state"]=="settled"]
+    wins=sum(_outcome(r["market"],r["gh"],r["ga"]) for r in done)
+    return "\n".join([title,
+        f"Registadas {len(rows)} | enviadas {sum(r['sent'] for r in rows)} | liquidadas {len(done)}",
+        f"✅ {wins} | ❌ {len(done)-wins} | pendentes {sum(r['state']=='pending' for r in rows)} | anuladas {sum(r['state']=='void' for r in rows)}",
+        "Sem apostas reais; não misturar com V1.2–V1.4."])
