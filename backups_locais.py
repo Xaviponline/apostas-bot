@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import gzip
+import zlib
 import hashlib
 import sqlite3
 from contextlib import closing
@@ -97,8 +98,11 @@ class CopiasSeguranca:
             raise ValueError("Copia compactada insegura")
         if type(size) is not int or not 0 <= size <= cls.LIMITE_FICHEIRO:
             raise ValueError("Tamanho de copia invalido")
-        with gzip.open(path,"rb") as stream:
-            dados=stream.read(size+1)
+        try:
+            with gzip.open(path,"rb") as stream:
+                dados=stream.read(size+1)
+        except (EOFError,zlib.error) as exc:
+            raise ValueError("Copia gzip invalida") from exc
         if len(dados)!=size:
             raise ValueError("Tamanho de copia compactada invalido")
         return dados
@@ -141,7 +145,7 @@ class CopiasSeguranca:
         the original manifest. A crash leaves at least one valid copy.
         """
         for pasta in self._nomes():
-            if pasta.name>=hoje or not self.validar(pasta):
+            if pasta.name>=hoje or not any(p.is_file() and not p.is_symlink() and p.name in self.FICHEIROS and p.stat().st_size>=4096 for p in pasta.iterdir()) or not self.validar(pasta):
                 continue
             manifest=json.loads((pasta/"manifest.json").read_text(encoding="utf-8"))
             mudou=False
@@ -184,7 +188,7 @@ class CopiasSeguranca:
         """SQLite online backup includes committed WAL data, not raw sidecars."""
         deadline=monotonic()+3
         def progress(status,remaining,total):
-            if monotonic()>deadline or total*4096>cls.LIMITE_FICHEIRO*4:
+            if monotonic()>deadline or total*page_size>cls.LIMITE_FICHEIRO:
                 raise RuntimeError("Backup SQLite excedeu limite de tempo/tamanho")
         with closing(sqlite3.connect(origem.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as src:
             page_size=src.execute("PRAGMA page_size").fetchone()[0]
@@ -205,10 +209,13 @@ class CopiasSeguranca:
 
     def validar(self, pasta):
         pasta = Path(pasta)
-        if pasta.is_symlink():
+        if pasta.is_symlink() or self.destino is None or self.destino.is_symlink():
             return False
         try:
-            m = json.loads((pasta / "manifest.json").read_text(encoding="utf-8"))
+            mf=pasta/"manifest.json"
+            if mf.is_symlink() or not mf.is_file() or mf.stat().st_size>1024*1024:
+                return False
+            m = json.loads(mf.read_text(encoding="utf-8"))
             if not isinstance(m, dict) or not isinstance(m.get("ficheiros"), dict):
                 return False
             if not m["ficheiros"] or "previsoes_premium.json" not in m["ficheiros"]:
@@ -267,7 +274,10 @@ class CopiasSeguranca:
                 if origem.stat().st_size > self.LIMITE_FICHEIRO:
                     raise RuntimeError("Backup ultrapassou limite por ficheiro")
                 if nome.endswith(".sqlite3"):
-                    dados=self._copiar_sqlite(origem,temp/nome)
+                    try:
+                        dados=self._copiar_sqlite(origem,temp/nome)
+                    except sqlite3.Error as exc:
+                        raise RuntimeError("Backup SQLite indisponivel; originais intactos") from exc
                 else:
                     dados=origem.read_bytes()
                 total += len(dados)
