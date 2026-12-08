@@ -94,3 +94,16 @@ class RecoveryOddsTests(unittest.TestCase):
         send=Mock()
         self.assertTrue(deliver(self.r3,NOW,send,quote=lambda r,t:describe(self.r4,r,t)))
         self.assertIn("Sem odd Betano validada",send.call_args.args[0])
+
+    def test_identity_diagnostic_does_not_query_unmatched_prices(self):
+        odds=Mock(provider="oddspapi",configurada=True,papi_bookmaker="betano.pt",contexto_operacao=None)
+        odds._get_papi.return_value=[dict(OP,participant2Name="Unrelated FC")]
+        with patch("api_football_recovery_odds_shadow._cache_info",return_value=(CAT,1,1)),patch.dict(
+            "os.environ",{"API_FOOTBALL_KEY":"never_echo"}),patch(
+            "api_football_identidade_shadow._pedir",side_effect=[(STATUS,None),({"response":[AF]},None)]):
+            step(self.r3,self.r4,self.b2,self.p2,odds,lambda *a:True,lambda:False,now=NOW,clock=lambda:NOW)
+        self.assertEqual([x.args[0] for x in odds._get_papi.call_args_list],["/fixtures"])
+        result=status(self.r4,NOW)
+        self.assertIn("identidade não comprovada: 1",result)
+        self.assertIn("pista de uma equipa; não validada",result)
+        self.assertIn("Unrelated FC",result)
