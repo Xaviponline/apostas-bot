@@ -15,7 +15,7 @@ from api_football_recovery_auto_shadow import _connect,MIN_LEAD
 from api_football_painel_shadow import _same,_ro
 from api_football_betano_alargado_shadow import _inspect
 from api_football_r4_equivalences import pairs as eligible_pairs,names_match
-from api_football_identidade_shadow import _par_controlado
+from api_football_identidade_shadow import _par_controlado,_contexto_incompativel
 from api_football_freshness_shadow import _identity
 from api_football_identidade_shadow import relatorio_identidade_shadow
 from api_football_panel_auto_shadow import _cache_info,refresh
@@ -45,8 +45,53 @@ def _db(path):
     db.execute("""CREATE TABLE IF NOT EXISTS quotes(
         id INTEGER PRIMARY KEY,day TEXT NOT NULL,attempted REAL NOT NULL,state TEXT NOT NULL,
         observed REAL,price REAL,changed REAL,op TEXT,tid TEXT,oh TEXT,oa TEXT,mid TEXT,oid TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS identity_diagnostics(
+        id INTEGER PRIMARY KEY,day TEXT NOT NULL,reason TEXT NOT NULL,detail TEXT NOT NULL)""")
     db.commit()
     return db
+
+def _identity_diagnostic(r,jogos,fixtures,ids_af,now):
+    """Explain a rejected link without approving a new association.
+    Uses only the catalogues already fetched by this R4 batch.
+    """
+    def short(s,n=70):
+        return " ".join(str(s or "").split())[:n]
+    current=[j for j in jogos if j["event_id"]==r["id"]]
+    if ids_af[r["id"]]>1:return "ID AF duplicado",""
+    if len(current)!=1:return "AF não consta como futuro NS",""
+    j=current[0]
+    if not _same(r,j):return "AF diverge da previsão congelada",""
+    pair=_par_controlado(j["casa"],j["fora"])
+    if pair is None:return "nomes AF inválidos",""
+    exact=[];timed=[];near=[];hints=[]
+    for i in fixtures:
+        if not isinstance(i,dict):continue
+        p=_par_controlado(i.get("participant1Name"),i.get("participant2Name"))
+        ts=_instante_iso(i.get("startTime"))
+        if p is None:continue
+        if p==pair:
+            exact.append(i)
+            if ts is not None and ts>now.timestamp() and abs(ts-j["timestamp"])<=1800:
+                near.append(i)
+                if abs(ts-j["timestamp"])<=300:timed.append(i)
+        elif (p[2:]==pair[2:] and sum(p[k]==pair[k] for k in (0,1))==1 and ts is not None
+              and ts>now.timestamp() and abs(ts-j["timestamp"])<=300 and not _contexto_incompativel(j,i)):
+            hints.append(i)
+    def label(i):
+        return short(i.get("participant1Name"))+" / "+short(i.get("participant2Name"))+" | "+short(i.get("tournamentName"))
+    if len(near)>1:return "pares ambíguos na janela de 30 min",f"{len(near)} candidatos"
+    if timed:
+        i=timed[0]
+        if _contexto_incompativel(j,i):return "contexto incompatível",label(i)
+        identity=_identity(i)
+        if not all(identity) or identity[2]==identity[3]:return "IDs OP incompletos",label(i)
+        if sum(1 for x in fixtures if isinstance(x,dict) and str(x.get("fixtureId")).strip()==str(i.get("fixtureId")).strip())!=1:
+            return "ID OP duplicado",label(i)
+        return "par presente; liga/identidade sem prova",short(j["liga"])+" ↔ "+label(i)
+    if exact:return "par presente; horário não comprovado",label(exact[0]) if len(exact)==1 else f"{len(exact)} pares"
+    if len(hints)==1:return "pista de uma equipa; não validada",label(hints[0])
+    if hints:return "pistas múltiplas; não validadas",f"{len(hints)} candidatos"
+    return "sem par ou pista controlada no catálogo",""
 
 def _quote(data,j,i,market,catalog,now):
     identity=_identity(i)
@@ -132,7 +177,13 @@ def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,ses
             for r in claimed:
                 pair=pairs.get(r["id"])
                 if not pair or not _same(r,pair[0]):
-                    _finish(db,r,"identidade não comprovada");continue
+                    _finish(db,r,"identidade não comprovada")
+                    try:
+                        reason,detail=_identity_diagnostic(r,jogos,fixtures,ids,n)
+                        with db:db.execute("INSERT OR IGNORE INTO identity_diagnostics VALUES(?,?,?,?)",(r["id"],r["day"],reason,detail))
+                    except Exception:
+                        pass
+                    continue
                 j,i=pair
                 if not all(_identity(i)) or _identity(i)[2]==_identity(i)[3]:
                     _finish(db,r,"IDs não comprovados");continue
@@ -168,7 +219,13 @@ def describe(path,r,now):
         q=db.execute("SELECT * FROM quotes WHERE id=? AND day=?",(r["id"],r["day"])).fetchone()
     if not q:return None
     if q["state"]!="observada":
-        return "Odd Betano PT não validada: "+q["state"]+". Sem VALUE."
+        extra=""
+        if q["state"]=="identidade não comprovada":
+            with closing(_ro(path)) as db:
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_diagnostics'").fetchone():
+                    d=db.execute("SELECT reason FROM identity_diagnostics WHERE id=? AND day=?",(r["id"],r["day"])).fetchone()
+                    if d:extra=" ["+d[0]+"]"
+        return "Odd Betano PT não validada: "+q["state"]+extra+". Sem VALUE."
     if (not 0<=now.timestamp()-q["observed"]<=SEND_AGE or
             not 0<=now.timestamp()-q["changed"]<=MAX_AGE):
         return "Observação Betano PT fora da janela de frescura; sem VALUE."
@@ -186,4 +243,11 @@ def status(path,now=None):
     if not Path(path).is_file():return title+"\nAinda sem consultas R4."
     with closing(_ro(path)) as db:
         rows=db.execute("SELECT state,count(*) FROM quotes WHERE day=? GROUP BY state",(now.date().isoformat(),)).fetchall()
-    return title+"\n"+("\n".join(f"• {r[0]}: {r[1]}" for r in rows) or "Sem consultas hoje.")+"\n🔒 Observações independentes; sem ROI/CLV ou promoção."
+        details=[]
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_diagnostics'").fetchone():
+            details=db.execute("SELECT id,reason,detail FROM identity_diagnostics WHERE day=? ORDER BY id LIMIT 20",(now.date().isoformat(),)).fetchall()
+    lines=[title,*([f"• {r[0]}: {r[1]}" for r in rows] or ["Sem consultas hoje."])]
+    if details:
+        lines.append("🔎 Diagnóstico de liga/identidade (catálogo da tentativa):")
+        lines.extend(f"• AF {r[0]}: {r[1]}"+(" — "+r[2] if r[2] else "") for r in details)
+    return "\n".join(lines+["🔒 Observações independentes; sem ROI/CLV ou promoção."])

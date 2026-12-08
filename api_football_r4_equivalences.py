@@ -69,6 +69,25 @@ def names_match(j,i,data):
     if data.get("tournamentName") and _normalizar(data["tournamentName"])!=_normalizar(i.get("tournamentName")):return False
     return all(_normalizar(i.get(k)) and _normalizar(i.get(k))==_normalizar(data.get(k)) for k in ("participant1Name","participant2Name"))
 
+def _historical_leagues(history,now):
+    """Past distinct fixture pairs only; any observed league/fixture conflict vetoes.
+    Require six pairs over three dates, at least two exact-name anchors.
+    No name guessing or same-day evidence used to reach the threshold.
+    """
+    af,op,la,lo=defaultdict(set),defaultdict(set),defaultdict(set),defaultdict(set)
+    for r in history:
+        af[r["af"]].add(r["op"]);op[r["op"]].add(r["af"])
+        la[r["af_liga"]].add(r["op_liga"]);lo[r["op_liga"]].add(r["af_liga"])
+    groups=defaultdict(dict)
+    for r in sorted(history,key=lambda r:(r.get("day",""),r.get("captured",""))):
+        if r.get("day","")>=now.date().isoformat() or not r.get("day"):continue
+        if len(af[r["af"]])!=1 or len(op[r["op"]])!=1:continue
+        lid,tid=r["af_liga"],r["op_liga"]
+        if len(la[lid])!=1 or len(lo[tid])!=1 or r.get("category") not in SENIOR:continue
+        groups[lid,tid].setdefault((r["af"],r["op"]),r)
+    return {k for k,rr in groups.items() if len(rr)>=6 and len({r["day"] for r in rr.values()})>=3
+            and sum(r.get("exact")==1 for r in rr.values())>=2}
+
 def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
     _,eligible,_,_,_=_sample(jogos,fixtures,now,alvo,ids_af)
     original={j["event_id"]:(j,i) for j,i in eligible}
@@ -79,6 +98,7 @@ def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
     # Without readable independent M1 history, retain original B2 only.
     if history is None:return original
     safe,_=_safe_pairs(jogos,fixtures,now,alvo,ids_af)
+    historical=_historical_leagues(history,now)
     raw_ids=Counter(_id(i.get("fixtureId")) for i in fixtures if isinstance(i,dict))
     index=defaultdict(list)
     for i in fixtures:
@@ -109,7 +129,13 @@ def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
         i,ts=edges[0]
         oid,tid,oh,oa=(_id(i.get(k)) for k in ("fixtureId","tournamentId","participant1Id","participant2Id"))
         if not all((oid,tid,oh,oa)) or oh==oa or raw_ids[oid]!=1 or len(reverse[oid])!=1:continue
-        if abs(ts-j["timestamp"])>300 or not _scoped(j,i):continue
+        if abs(ts-j["timestamp"])>300:continue
+        # A proven historical league anchor is usable only with both ordered
+        # controlled names matching today and current context compatibility.
+        historical_exact=((j["liga_codigo"],tid) in historical and categoria(j) in SENIOR
+            and not _contexto_incompativel(j,i) and _par_controlado(j["casa"],j["fora"]) is not None
+            and _par_controlado(j["casa"],j["fora"])==_par_controlado(i.get("participant1Name"),i.get("participant2Name")))
+        if not (_scoped(j,i) or historical_exact):continue
         if _evidence(history,j,i)[1]:continue
         proposals[aid]=(j,i)
     # League ID conflicts from the entire base and proposed batch veto new links.

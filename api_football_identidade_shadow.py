@@ -178,7 +178,7 @@ def relatorio_identidade_shadow(odds,permite,agora=None,sessao=None,expandido=Fa
         return "\n".join(linhas+["⛔ Reserva API-Football insuficiente."])
     if expandido and str(sub.get("plan") or "").strip().lower() not in {"pro","ultra","mega"}:
         return "\n".join(linhas+["⛔ Cruzamento histórico requer plano pago reconhecido."])
-    payload,err=_pedir(sessao,"/fixtures",chave,{"date":alvo.isoformat()})
+    payload,err=_pedir(sessao,"/fixtures",chave,{"date":alvo.isoformat(),"timezone":"Europe/Lisbon"})
     if err:
         return "\n".join(linhas+["⛔ Calendário API-Football: "+err])
     raw=payload.get("response")
