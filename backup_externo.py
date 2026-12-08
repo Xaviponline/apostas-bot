@@ -148,7 +148,7 @@ class BackupExterno:
                 for nome in nomes:
                     if nome not in CopiasSeguranca.FICHEIROS:
                         raise RuntimeError("Ficheiro fora da allowlist")
-                    z.writestr(nome, (pasta / nome).read_bytes())
+                    z.writestr(nome, self.backups.ler_copia(pasta, nome, manifest["ficheiros"][nome]))
             resultado = saida.getvalue()
         if len(resultado) > self.MAX_ZIP_BYTES:
             raise RuntimeError("Arquivo demasiado grande")

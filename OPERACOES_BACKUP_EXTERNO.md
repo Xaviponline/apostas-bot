@@ -52,3 +52,14 @@ Comando privado: `/vigilancia_externa_status`. O estado é apenas local: a confi
 - Configuração parcial mantém o backup externo desativado; falhas de rede não param as previsões.
 - A validação end-to-end por download **não substitui** um exercício de restauro real fora de produção.
 - O próximo deploy após merge é independente e só deve ser autorizado **após** as recolhas CLV relevantes de 13/10/2026.
+
+
+## 3 — Compactação local e bases SQLite (fase 228)
+
+- Mantém a política de 14 cópias diárias. A cópia do próprio dia permanece no formato original.
+- Em cada ciclo de manutenção, compacta no máximo uma pasta histórica, apenas ficheiros conhecidos pelo manifesto, com redução útil. O ficheiro original da cópia só é retirado após escrever e sincronizar o gzip e confirmar todos os bytes e SHA-256. Não altera os ficheiros ativos de /data.
+- Para restauro manual fora de produção: usar o manifesto e `CopiasSeguranca.ler_copia(pasta, nome, meta)`, que devolve os bytes originais e verifica SHA-256, ou descomprimir o ficheiro `.gz` para o nome indicado no manifesto. Nunca extrair sobre o volume ativo sem plano de restauro. Manter as permissões privadas.
+- A embalagem offsite mantém os nomes e bytes lógicos originais, independentemente do formato local.
+- As novas cópias diárias incluem as bases SQLite existentes da allowlist, através da API de backup online (inclui transações confirmadas no WAL), com verificação quick_check. Não há backfill de bases inexistentes nas cópias antigas nem garantia de um instante transacional único entre vários ficheiros.
+- A cópia de hoje já existente não é reescrita; a próxima cópia diária acrescenta as novas bases. Consultar `/backup_status` para confirmar a cobertura SQLite.
+- Cópias locais não substituem backups fora do volume. A proteção offsite continua desativada até configuração explícita.
