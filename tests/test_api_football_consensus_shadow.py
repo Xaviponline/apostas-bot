@@ -30,7 +30,7 @@ class ConsensusTests(unittest.TestCase):
         ko = capture + timedelta(hours=(-1 if late else 2))
         with closing(_connect(self.path, True)) as db, db:
             db.execute("""INSERT INTO predictions(id,day,liga,season,home,away,ko,captured,name,league,market,prob,rank,state,gh,ga)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                        (n,capture.date().isoformat(),39,2026,n,n+100,ko.timestamp(),
                         capture.timestamp(),f"H{n} vs A{n}","League",M,.6,n,state,gh,ga))
             if companion:
