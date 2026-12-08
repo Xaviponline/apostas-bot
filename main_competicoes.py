@@ -2253,6 +2253,9 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                 from api_football_recovery_auto_shadow import status
                 from api_football_recovery_odds_shadow import status as odds_status
                 resposta = status(path.with_name("af_r3_recovery_shadow.sqlite3")) + "\n\n" + odds_status(path.with_name("af_r4_quotes_shadow.sqlite3"))
+                near=path.with_name("af_r4_near_shadow.sqlite3")
+                if near.is_file():
+                    resposta += "\n\n🔎 Segunda observação (T-60 a T-30)\n"+odds_status(near)
             elif action == "paper":
                 from api_football_paper_shadow import report
                 resposta = report(path.parent)
