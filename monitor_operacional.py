@@ -59,7 +59,7 @@ class MonitorOperacional:
             if os.path.exists(tmp):
                 os.unlink(tmp)
 
-    def verificar(self, agenda_analise, backups, enviar=None, agora=None):
+    def verificar(self, agenda_analise, backups, enviar=None, agora=None, *, r3_primary=False, r3_path=None):
         """Atualiza heartbeat e avisa atrasos diários uma vez por causa/data."""
         if self.path is None:
             return 0
@@ -69,9 +69,14 @@ class MonitorOperacional:
         pendentes = []
         data = dt.date().isoformat()
         if (dt.hour, dt.minute) >= self.INTERVALO_ALERTA_HORA:
-            estado = agenda_analise.relatorio(agora=dt)
-            if f"Ultima execucao automatica: {data}T" not in estado:
-                pendentes.append(("analise", "A analise automatica de hoje nao tem execucao concluida."))
+            if r3_primary:
+                from api_football_recovery_auto_shadow import round_complete
+                if not round_complete(r3_path,dt):
+                    pendentes.append(("r3", "A ronda API-Football R3 de hoje ainda não está concluída."))
+            else:
+                estado = agenda_analise.relatorio(agora=dt)
+                if f"Ultima execucao automatica: {data}T" not in estado:
+                    pendentes.append(("analise", "A analise automatica de hoje nao tem execucao concluida."))
             nomes = backups._nomes()
             if not nomes or nomes[0].name != data or not backups.validar(nomes[0]):
                 pendentes.append(("backup", "Nao existe backup local valido de hoje."))
@@ -90,7 +95,7 @@ class MonitorOperacional:
         self._guardar(d)
         return len(novos) if enviar is not None else 0
 
-    def relatorio(self, agenda_analise, backups, agora=None):
+    def relatorio(self, agenda_analise, backups, agora=None, *, r3_primary=False, r3_path=None):
         dt = self._agora(agora)
         d = self._ler()
         hb = d.get("heartbeat")
@@ -102,8 +107,16 @@ class MonitorOperacional:
                     atraso = max((dt - t.astimezone(TZ)).total_seconds(), 0)
         except (ValueError, TypeError):
             pass
-        analise = agenda_analise.relatorio(agora=dt)
-        analise_ok = f"Ultima execucao automatica: {dt.date().isoformat()}T" in analise
+        if r3_primary:
+            from api_football_recovery_auto_shadow import round_complete
+            analise_ok = round_complete(r3_path,dt)
+            label = "Ronda R3 de hoje"
+            mode = "API-Football experimental; ESPN/Scout legados automáticos suspensos."
+        else:
+            analise = agenda_analise.relatorio(agora=dt)
+            analise_ok = f"Ultima execucao automatica: {dt.date().isoformat()}T" in analise
+            label = "Analise de hoje"
+            mode = "Modo legado."
         nomes = backups._nomes()
         backup_ok = bool(nomes and nomes[0].name == dt.date().isoformat() and backups.validar(nomes[0]))
         if atraso is None:
@@ -116,7 +129,8 @@ class MonitorOperacional:
             "🩺 MONITOR OPERACIONAL — INTERNO",
             f"Estado: {estado}",
             f"Ultimo heartbeat: {hb or 'ainda nenhum'}",
-            f"Analise de hoje: {'✅' if analise_ok else '⚪ Sem execucao registada'}",
+            f"{label}: {'✅' if analise_ok else '⚪ Sem execucao registada'}",
+            mode,
             f"Backup de hoje: {'✅' if backup_ok else '⚪ Ainda sem copia valida'}",
             f"Alertas ja enviados (historico marcador): {len(d.get('avisados') or [])}",
             "Avisos de tarefas em atraso apos 10:15, hora de Portugal.",
