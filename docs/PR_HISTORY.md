@@ -247,4 +247,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 ## Continuação após a âncora #231
 
-- [#232](https://github.com/Xaviponline/apostas-bot/pull/232) — CW1: preregister future R3/W1 consensus and private paired evaluation (open; CI pendente na consulta de 08-12-2026).
+- [#232](https://github.com/Xaviponline/apostas-bot/pull/232) — CW1: preregister future R3/W1 consensus and private paired evaluation (merged; CI verde após correção de fixture de teste; 08-12-2026).
