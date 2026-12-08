@@ -123,3 +123,57 @@ class MonitorOperacional:
             "⚠️ Monitor interno nao pode notificar durante paragem total do bot.",
             "ℹ️ Apenas leitura; zero pedidos OddsPapi.",
         ])
+
+
+def inventario_volume(pasta):
+    """Owner-only disk inventory: metadata only, bounded, no symlink traversal."""
+    if pasta is None:
+        return "💾 Volume indisponível."
+    root=Path(pasta)
+    if root.is_symlink() or not root.is_dir():
+        return "💾 Volume indisponível."
+    from stat import S_ISDIR,S_ISREG
+    import re
+    from time import monotonic
+    totals={}
+    stack=[(root,None,0)]
+    visited=0
+    errors=0
+    deadline=monotonic()+2
+    partial=False
+    while stack and not partial:
+        current,group,depth=stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    visited+=1
+                    if visited>10000 or monotonic()>=deadline:
+                        partial=True
+                        break
+                    try:
+                        st=entry.stat(follow_symlinks=False)
+                        key=group if group is not None else entry.name
+                        if S_ISDIR(st.st_mode):
+                            if depth>=8:
+                                partial=True
+                                break
+                            stack.append((Path(entry.path),key,depth+1))
+                        elif S_ISREG(st.st_mode):
+                            size,count=totals.get(key,(0,0))
+                            totals[key]=(size+st.st_size,count+1)
+                    except OSError:
+                        errors+=1
+        except OSError:
+            errors+=1
+    lines=[f"💾 INVENTÁRIO DO VOLUME | {'parcial' if partial or errors else 'completo'}",
+           f"Ficheiros: {sum(c for _,c in totals.values())} | tamanho lógico: {sum(s for s,_ in totals.values())/1e6:.2f} MB"]
+    for i,(name,(size,count)) in enumerate(sorted(totals.items(),key=lambda x:-x[1][0])[:20],1):
+        # Names of top-level state files only; never file contents or full paths.
+        safe=name if re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}",name) else f"entrada-{i}"
+        lines.append(f"• {safe}: {size/1e6:.3f} MB ({count})")
+    if len(totals)>20:
+        lines.append(f"Outras entradas de topo: {len(totals)-20}")
+    if partial or errors:
+        lines.append(f"⚠️ Inventário limitado; erros: {errors}. Não usar para eliminar automaticamente.")
+    lines.append("Somente metadados; nenhuma eliminação. Tamanho lógico pode diferir do disco Railway.")
+    return "\n".join(lines)

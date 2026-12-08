@@ -2215,6 +2215,8 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             path = self._h_shadow_path()
             if action == "system":
                 resposta = self._monitor.relatorio(self._agenda_analise_diaria, self._backups)
+                from monitor_operacional import inventario_volume
+                resposta += "\n\n" + inventario_volume(path.parent if path else None)
             elif path is None:
                 resposta = "⛔ Volume persistente indisponível."
             elif action == "odds":

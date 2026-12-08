@@ -18,7 +18,7 @@ from time import monotonic
 from zoneinfo import ZoneInfo
 import requests
 
-from estatisticas_espn import EstatisticasESPN
+from modelo_golos_base import ModeloGolosBase
 from fonte_api_football_shadow import _pedir, _config, _inteiro, TZ
 from api_football_identidade_shadow import categoria, chave_prioridade, ORDEM
 
@@ -158,7 +158,7 @@ def _analise(jogo,historico,motivos=None):
         return rejeitar("base FT inferior a 10")
     c=jogo["casa_id"]
     f=jogo["fora_id"]
-    base=EstatisticasESPN
+    base=ModeloGolosBase
     casa_all=base._ultimos_time(partidas,c,limite=8)
     fora_all=base._ultimos_time(partidas,f,limite=8)
     if len(casa_all)<4 or len(fora_all)<4:
