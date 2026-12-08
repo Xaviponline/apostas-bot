@@ -239,6 +239,34 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._h_auto_se_devido()
         self._mapa_auto_se_devido()
         self._a2_f1_auto_se_devido()
+        self._xg2_auto_se_devido()
+
+    def _xg2_auto_se_devido(self):
+        """Low-priority archive after the R3/H and existing AF workers."""
+        try:
+            if self._legacy_automatico() or not getattr(self,"owner_id",None) or not getattr(self,"chat_id",None):
+                return
+            if os.getenv("XG2_AUTO_ENABLED","1") != "1" or self._af_shadow_ocupado():
+                return
+            now = datetime.now(TZ_PORTUGAL)
+            if now.hour != 22:
+                return
+            tick=time.monotonic()
+            if tick < getattr(self,"_xg2_next_check",0):
+                return
+            self._xg2_next_check=tick+300
+            root=self._h_shadow_path()
+            if root is None:
+                return
+            from api_football_recovery_auto_shadow import round_complete
+            from api_football_xg_archive_shadow import DB_NAME,due,collect
+            if not round_complete(root.with_name("af_r3_recovery_shadow.sqlite3"),now):
+                return
+            path=root.with_name(DB_NAME)
+            if due(path,now):
+                self._iniciar_af_shadow(self.owner_id,"Arquivo xG (XG2)",lambda: collect(path))
+        except Exception:
+            logging.warning("AF_XG2_SHADOW | recolha isolada indisponível")
 
     def _a2_f1_auto_se_devido(self):
         """Opt-in research only, serialized after official tasks."""
@@ -2851,6 +2879,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             path = self._h_shadow_path()
             self._iniciar_af_shadow(chat_id, "Disponibilidade pré-jogo (AV1)",
                 lambda: audit(path.with_name("af_r3_recovery_shadow.sqlite3") if path else None))
+            return
+
+        if comando == "/api_football_xg2_status":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id,"Formato: /api_football_xg2_status (sem argumentos).")
+                return
+            from api_football_xg_archive_shadow import DB_NAME,report
+            root=self._h_shadow_path()
+            try:
+                resposta=report(root.with_name(DB_NAME)) if root else "Volume indisponível."
+            except Exception:
+                resposta="Arquivo XG2 indisponível. Sem alterações aos modelos."
+            self.enviar_mensagem(chat_id,resposta)
             return
 
         if comando == "/api_football_xg_shadow":
