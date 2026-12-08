@@ -53,6 +53,8 @@ class OddsBetano:
         self.ultimo_erro_evento = {}
         self.ultimo_diagnostico_eventos = ""
         self._papi_proximo_pedido = {}
+        self._papi_pinnacle_listed = None
+        self._papi_pinnacle_reported = None
         self._eventos_cache = None
         self._eventos_cache_expira = 0.0
         self._eventos_complementares_cache = None
@@ -713,6 +715,7 @@ class OddsBetano:
 
     def status_conta(self):
         """Resumo seguro da quota OddsPapi; nunca devolve a api_key."""
+        self._papi_pinnacle_listed = None
         if self.provider != "oddspapi" or not self.papi_key:
             return None
         dados = self._get_papi("/account", {})
@@ -738,6 +741,15 @@ class OddsBetano:
         except (TypeError, ValueError):
             usados = limite = 0
 
+        # Only sanitized evidence from the selected active subscription.
+        # Bookmaker presence and football entitlement are not proof of quotes.
+        from api_football_reference_shadow import listed_pinnacle
+        self._papi_pinnacle_listed = listed_pinnacle(atual)
+        evidence = (datetime.now(ZoneInfo("Europe/Lisbon")).date().isoformat(), self._papi_pinnacle_listed)
+        if evidence != self._papi_pinnacle_reported:
+            self._papi_pinnacle_reported = evidence
+            logging.info("PINNACLE_ACCOUNT | football_book_listed=%s; coverage not verified",
+                         {True:"yes",False:"no",None:"unknown"}[self._papi_pinnacle_listed])
         restante = max(limite - usados, 0) if limite > 0 else None
         if restante == 0 and limite > 0:
             self.ultimo_diagnostico_eventos = "odds_quota_esgotada"
@@ -753,6 +765,7 @@ class OddsBetano:
             "valid_until": atual.get("valid_until"),
             "auto_renew": bool(atual.get("auto_renew", False)),
             "last_request": atual.get("last_request"),
+            "pinnacle_football_listed": self._papi_pinnacle_listed,
         }
 
     def _odds_evento_legacy(self, event_id):
