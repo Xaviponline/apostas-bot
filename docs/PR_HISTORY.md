@@ -250,3 +250,5 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 - [#232](https://github.com/Xaviponline/apostas-bot/pull/232) — CW1: preregister future R3/W1 consensus and private paired evaluation (merged; CI verde após correção de fixture de teste; 08-12-2026).
 
 - [#233](https://github.com/Xaviponline/apostas-bot/pull/233) — XG1: bounded API-Football expected-goals coverage audit (merged; CI verde; deploy SUCCESS; OWNER XG1 18/18).
+
+- [#234](https://github.com/Xaviponline/apostas-bot/pull/234) — AV1: bounded pre-match injury and lineup availability audit (open; CI pendente).
