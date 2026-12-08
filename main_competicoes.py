@@ -2841,6 +2841,16 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     self.enviar_mensagem(chat_id, "⚠️ Estado H indisponível. Sem alterações oficiais.")
             return
 
+        if comando == "/api_football_xg_shadow":
+            if not self._owner_menu_private(chat_id, user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_xg_shadow (sem argumentos).")
+                return
+            from api_football_xg_coverage_shadow import audit
+            self._iniciar_af_shadow(chat_id, "Cobertura xG (XG1)", audit)
+            return
+
         if comando == "/api_football_forca_shadow":
             if not owner_admin:
                 return
