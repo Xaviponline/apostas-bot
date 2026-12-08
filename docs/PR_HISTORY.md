@@ -253,4 +253,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#234](https://github.com/Xaviponline/apostas-bot/pull/234) — AV1: bounded pre-match injury and lineup availability audit (merged; CI verde; deploy SUCCESS; OWNER AV1 4/4 XI).
 
-- [#235](https://github.com/Xaviponline/apostas-bot/pull/235) — XG2: isolated point-in-time xG archive with durable daily quota cap (open; CI pendente).
+- [#235](https://github.com/Xaviponline/apostas-bot/pull/235) — XG2: isolated point-in-time xG archive with durable daily quota cap (merged; CI verde; deploy pendente).
