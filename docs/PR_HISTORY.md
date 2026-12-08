@@ -244,3 +244,7 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 - [#229](https://github.com/Xaviponline/apostas-bot/pull/229) — R4 identity: prior-day league evidence and precise catalogue diagnostics (closed)
 - [#230](https://github.com/Xaviponline/apostas-bot/pull/230) — Pinnacle: verify plan membership and pilot complete-market reference observations (closed)
 - [#231](https://github.com/Xaviponline/apostas-bot/pull/231) — R3 coverage: bounded senior domestic league expansion and balanced 12-analysis cap (closed)
+
+## Continuação após a âncora #231
+
+- [#232](https://github.com/Xaviponline/apostas-bot/pull/232) — CW1: preregister future R3/W1 consensus and private paired evaluation (open; CI pendente na consulta de 08-12-2026).
