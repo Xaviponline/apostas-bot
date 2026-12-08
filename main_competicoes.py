@@ -35,8 +35,9 @@ from fixture_guard_shadow import juventude_confirmada_hoje
 
 
 class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
-    def __init__(self, *args, acessos=None, research_lab=None, **kwargs):
+    def __init__(self, *args, acessos=None, research_lab=None, legacy_auto=True, **kwargs):
         super().__init__(*args, **kwargs)
+        self._legacy_auto = bool(legacy_auto)
         self.acessos = acessos or GestorAcessosPremium()
         # Limite por processo: o OWNER não repete pesquisas pagas por ranking/dia.
         self._investigacoes_dirigidas_cache = {}
@@ -183,19 +184,44 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             logging.warning("ALERTA_PREJOGO | envio indisponivel; previsoes/odds intactas")
             return 0
 
-    def _rotinas_diarias_se_devido(self):
-        """ESPN e relatorio OWNER, isolados de odds, CLV e Telegram polling."""
+    def _legacy_automatico(self):
+        return getattr(self,"_legacy_auto",True)
+
+    def _executar_analise_auto_se_devida(self, agora=None):
+        if not self._legacy_automatico():
+            return False
+        return super()._executar_analise_auto_se_devida(agora)
+
+    def _monitor_r3_kwargs(self):
+        if self._legacy_automatico():
+            return {}
+        path=self._h_shadow_path()
+        return {"r3_primary":True,"r3_path":path.with_name("af_r3_recovery_shadow.sqlite3") if path else None}
+
+    def _resumo_diario_com_r3(self,mensagem):
+        if self._legacy_automatico():
+            return mensagem
         try:
-            total = self._rotinas_diarias.liquidar_se_devido(self.previsoes)
-            if total:
-                logging.info("LIQUIDACAO_AUTO | %s previsao(oes) com resultado ESPN final", total)
+            from api_football_recovery_auto_shadow import daily_summary
+            path=self._h_shadow_path()
+            return ("📁 HISTÓRICO LEGADO — análise/ESPN automáticas suspensas.\n"+mensagem+
+                    "\n\n"+daily_summary(path.with_name("af_r3_recovery_shadow.sqlite3") if path else None))
         except Exception:
-            # Nao registar dados da resposta ESPN ou credenciais.
-            logging.warning("LIQUIDACAO_AUTO | tentativa indisponivel; motor e CLV intactos")
+            return mensagem+"\n⚠️ Resumo R3 local indisponível."
+
+    def _rotinas_diarias_se_devido(self):
+        """Keep old records, stop legacy automatic provider traffic in AF mode."""
+        if self._legacy_automatico():
+            try:
+                total = self._rotinas_diarias.liquidar_se_devido(self.previsoes)
+                if total:
+                    logging.info("LIQUIDACAO_AUTO | %s previsao(oes) com resultado ESPN final", total)
+            except Exception:
+                logging.warning("LIQUIDACAO_AUTO | tentativa indisponivel; motor e CLV intactos")
         if self.owner_id and self.chat_id:
             try:
                 if self._rotinas_diarias.enviar_relatorio_se_devido(
-                    self.previsoes, lambda mensagem: self.enviar_mensagem(self.chat_id, mensagem)
+                    self.previsoes, lambda mensagem: self.enviar_mensagem(self.chat_id, self._resumo_diario_com_r3(mensagem))
                 ):
                     logging.info("RELATORIO_AUTO | resumo diario OWNER enviado")
             except Exception:
@@ -206,8 +232,9 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._publicar_analises_faseadas_se_devido()
         self._avisar_prejogo_se_devido()
         self._avisar_resultados_owner_se_devido()
-        self._scout_auto_se_devido()
-        self._fonte_alt_auto_se_devido()
+        if self._legacy_automatico():
+            self._scout_auto_se_devido()
+            self._fonte_alt_auto_se_devido()
         self._r3_recovery_se_devido()
         self._h_auto_se_devido()
         self._mapa_auto_se_devido()
@@ -332,12 +359,14 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             if tick < getattr(self, "_r3_next_check", 0):
                 return
             self._r3_next_check = tick + 60
-            agenda = self._agenda_analise_diaria
-            tried = bool(agenda._ler_tentativas(now))
-            completed = agenda._ler_estado().get("data") == today
-            stats = getattr(getattr(self, "analisador", None), "estatisticas", None)
-            hist_failed = bool(getattr(stats, "ultimo_erros", None))
-            fallback = not official and tried and (not completed or hist_failed)
+            fallback = not official
+            if self._legacy_automatico():
+                agenda = self._agenda_analise_diaria
+                tried = bool(agenda._ler_tentativas(now))
+                completed = agenda._ler_estado().get("data") == today
+                stats = getattr(getattr(self, "analisador", None), "estatisticas", None)
+                hist_failed = bool(getattr(stats, "ultimo_erros", None))
+                fallback = fallback and tried and (not completed or hist_failed)
             generate, settle = due(path, now, fallback)
             if generate or settle:
                 self._iniciar_af_shadow(self.chat_id, "R3 recuperação automática SHADOW",
@@ -468,6 +497,7 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     self._agenda_analise_diaria, self._backups,
                     lambda msg: self.enviar_mensagem(self.chat_id, msg)
                     if self.owner_id and self.chat_id else None,
+                    **self._monitor_r3_kwargs(),
                 )
                 if avisos:
                     logging.warning("MONITOR | %s alertas administrativos", avisos)
@@ -2214,7 +2244,7 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         try:
             path = self._h_shadow_path()
             if action == "system":
-                resposta = self._monitor.relatorio(self._agenda_analise_diaria, self._backups)
+                resposta = self._monitor.relatorio(self._agenda_analise_diaria, self._backups, **self._monitor_r3_kwargs())
                 from monitor_operacional import inventario_volume
                 resposta += "\n\n" + inventario_volume(path.parent if path else None)
             elif path is None:
@@ -2374,13 +2404,15 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                 if comando == "/backup_status":
                     resposta = self._backups.relatorio()
                 elif comando == "/monitor_status":
-                    resposta = self._monitor.relatorio(self._agenda_analise_diaria, self._backups)
+                    resposta = self._monitor.relatorio(self._agenda_analise_diaria, self._backups, **self._monitor_r3_kwargs())
                 elif comando == "/backup_externo_status":
                     resposta = self._backup_externo.relatorio()
                 elif comando == "/vigilancia_externa_status":
                     resposta = self._vigilancia_externa.relatorio()
                 elif comando == "/rotinas_status":
                     resposta = self._rotinas_diarias.relatorio_estado(self.previsoes)
+                    if not self._legacy_automatico():
+                        resposta = "⚠️ Modo atual: API-Football experimental. Liquidação automática ESPN suspensa; pendências antigas preservadas.\n"+resposta
                 else:
                     resposta = self._rastreio_odds.relatorio()
             except (OSError, ValueError, TypeError, KeyError, RuntimeError, ArithmeticError):
@@ -3729,6 +3761,7 @@ def main():
             buscador=buscador,
             analisador=analisador,
             previsoes=RegistoPrevisoesDiario(),
+            legacy_auto=os.getenv("LEGACY_AUTO_ENABLED", "0") == "1",
         ).buscar_atualizacoes()
     except Exception as erro:
         # Apenas classe da excecao e localizacao do codigo; nunca valores,
