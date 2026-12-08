@@ -19,6 +19,7 @@ BUTTONS=(
     ("📊 Resultados","📈 Desempenho"),
     ("🌍 Campeonatos","🧠 Modelo H1"),
     ("🧪 Banca virtual","🛠 Estado do sistema"),
+    ("🧠 Consenso R3/W1",),
     ("🏠 Menu principal",),
 )
 ACTIONS={
@@ -31,13 +32,14 @@ ACTIONS={
     "🌍 Campeonatos":"leagues",
     "🧠 Modelo H1":"h1",
     "🧪 Banca virtual":"paper",
+    "🧠 Consenso R3/W1":"consensus",
     "🛠 Estado do sistema":"system",
     "🏠 Menu principal":"menu",
 }
 COMMANDS={
     "/r3_hoje":"today","/r3_top5":"top","/r3_value":"value",
     "/r3_resultados":"results","/r3_performance":"performance",
-    "/r3_ligas":"leagues","/r3_banca":"paper","/menu":"menu",
+    "/r3_ligas":"leagues","/r3_banca":"paper","/r3_consenso":"consensus","/menu":"menu",
 }
 
 def keyboard():
@@ -85,6 +87,9 @@ def render(root,action,now=None):
     now=(now or datetime.now(TZ)).astimezone(TZ)
     root=Path(root);day=now.date().isoformat()
     r3=root/"af_r3_recovery_shadow.sqlite3";r4=root/"af_r4_quotes_shadow.sqlite3"
+    if action=="consensus":
+        from api_football_consensus_shadow import report
+        return report(r3,now)
     if action in {"today","top","value"}:
         rows=_rows(r3,day)
         title={"today":"📋 ANÁLISES DE HOJE","top":"⭐ TOP 5 DO MODELO","value":"💎 VALUE TEÓRICO EXPERIMENTAL"}[action]
