@@ -9,6 +9,7 @@ from math import isfinite
 
 from fonte_api_football_shadow import TZ
 from api_football_recovery_auto_shadow import _connect,_outcome
+from api_football_r3_coverage import PANEL_CAP
 from api_football_painel_shadow import _ro
 from api_football_recovery_odds_shadow import describe,SEND_AGE,MAX_AGE
 
@@ -87,7 +88,7 @@ def render(root,action,now=None):
     if action in {"today","top","value"}:
         rows=_rows(r3,day)
         title={"today":"📋 ANÁLISES DE HOJE","top":"⭐ TOP 5 DO MODELO","value":"💎 VALUE TEÓRICO EXPERIMENTAL"}[action]
-        lines=[f"{title} — {day}",f"R3: {len(rows)}/20 congeladas | {sum(r['sent'] for r in rows)} enviadas"]
+        lines=[f"{title} — {day}",f"R3: {len(rows)}/{max(PANEL_CAP,len(rows))} congeladas | {sum(r['sent'] for r in rows)} enviadas"]
         if action=="top":
             rows=sorted((r for r in rows if r["state"]=="pending" and r["ko"]>now.timestamp()),key=lambda r:r["rank"])[:5]
             lines.append("Ranking congelado R3; não ranking de rentabilidade.")
