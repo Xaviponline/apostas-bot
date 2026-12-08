@@ -35,9 +35,9 @@ class CoverageTests(unittest.TestCase):
         self.assertFalse(supported(j,[{"casa_id":1,"fora_id":2}]*39))
 
     def test_capture_expansion_and_preserved_priority(self):
-        past=[extra(100+i,ko=NOW-timedelta(days=i+1),status="FT",gh=2,ga=0,
+        past=[extra(100+i,ko=NOW-timedelta(days=i+1),status="FT",gh=2,ga=1,
                     home=1 if i%2 else 2,away=2 if i%2 else 1) for i in range(45)]
-        capture=Mock(return_value=1)
+        capture=Mock(side_effect=lambda day,top,now:len(top))
         with patch.dict("os.environ",{"API_FOOTBALL_KEY":"never_echo"}),patch(
             "api_football_same_day_shadow._pedir",side_effect=[
                 (STATUS,None),({"response":[extra()]},None),(META,None),({"response":past},None)
