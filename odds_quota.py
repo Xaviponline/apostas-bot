@@ -155,6 +155,9 @@ class GestorQuotaOdds:
             ])
         else:
             linhas.append("⚠️ Quota real indisponivel: consultar /odds_status")
+        if isinstance(status,dict):
+            ref=status.get("pinnacle_football_listed")
+            linhas.append("Pinnacle/futebol no plano: "+("listada" if ref is True else "não listada" if ref is False else "não comprovado")+" | cobertura por jogo ainda por validar.")
         linhas.extend([
             "",
             "ℹ️ Contador local iniciado com esta atualizacao; nao reconstrói o passado.",
