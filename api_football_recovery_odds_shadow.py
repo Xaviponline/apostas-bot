@@ -47,6 +47,8 @@ def _db(path):
         observed REAL,price REAL,changed REAL,op TEXT,tid TEXT,oh TEXT,oa TEXT,mid TEXT,oid TEXT)""")
     db.execute("""CREATE TABLE IF NOT EXISTS identity_diagnostics(
         id INTEGER PRIMARY KEY,day TEXT NOT NULL,reason TEXT NOT NULL,detail TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS reference_pinnacle(
+        day TEXT PRIMARY KEY,id INTEGER NOT NULL,attempted REAL NOT NULL,state TEXT NOT NULL,observed REAL,data TEXT)""")
     db.commit()
     return db
 
@@ -206,6 +208,15 @@ def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,ses
                 except Exception:
                     _finish(db,r,"erro técnico")
                     break
+                # A separate, bounded research sample. No additional call if
+                # account membership is unknown or the Betano attempt failed.
+                if near and q and st=="observada":
+                    try:
+                        from api_football_reference_shadow import probe
+                        probe(db,r,j,i,odds,catalog,clock,
+                              lambda:mono()-start<SECONDS-5 and not prioridade() and permite("ODDS_AUTO",RESERVE),ctx)
+                    except Exception:
+                        pass
             return ["R4 auditoria de preços isolada."]
         try:
             relatorio_identidade_shadow(odds,lambda op,res:not prioridade() and permite(op,max(RESERVE,res)),
@@ -246,8 +257,11 @@ def status(path,now=None):
         details=[]
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_diagnostics'").fetchone():
             details=db.execute("SELECT id,reason,detail FROM identity_diagnostics WHERE day=? ORDER BY id LIMIT 20",(now.date().isoformat(),)).fetchall()
+        from api_football_reference_shadow import report as reference_report
+        reference=reference_report(db,now.date().isoformat())
     lines=[title,*([f"• {r[0]}: {r[1]}" for r in rows] or ["Sem consultas hoje."])]
     if details:
         lines.append("🔎 Diagnóstico de liga/identidade (catálogo da tentativa):")
         lines.extend(f"• AF {r[0]}: {r[1]}"+(" — "+r[2] if r[2] else "") for r in details)
+    if reference:lines.append(reference)
     return "\n".join(lines+["🔒 Observações independentes; sem ROI/CLV ou promoção."])
