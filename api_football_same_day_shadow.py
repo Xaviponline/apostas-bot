@@ -15,6 +15,7 @@ from api_football_forca_shadow import UNIVERSO
 from api_football_identidade_shadow import chave_prioridade, categoria
 from analisador_inteligente import AnalisadorInteligente
 from api_football_weighted_strength import fit as weighted_fit, predict as weighted_predict
+from api_football_r3_coverage import PANEL_CAP,EXTRA_CAP,VERSION as COVERAGE_VERSION,eligible_name,verified_keys,supported
 
 MAX_LEAGUES = 30
 MAX_SECONDS = 90
@@ -92,33 +93,64 @@ def report(agora=None, sessao=None, clock=None, capture=None):
     if not isinstance(items, list) or len(items)>2500:
         return finish("⛔ Calendário inválido.")
     groups = _candidates(items, now)
+    choices = sorted(groups, key=lambda k:_priority(k, groups))[:MAX_LEAGUES]
+    base_count=sum(len(js) for js in groups.values())
+    extra_keys=set()
+    meta_calls=0
+    if capture is not None:
+        # Keep the original league groups first. Use spare capacity only;
+        # the previous universe, H1, and all historical selections stay frozen.
+        extra_groups=defaultdict(list)
+        categories=Counter()
+        for item in _unique(items):
+            j=_fixture(item)
+            if not _future(j,now,day):continue
+            categories[categoria(j)]+=1
+            if j["liga_codigo"] not in UNIVERSO and eligible_name(j):
+                extra_groups[(j["liga_codigo"],j["season"])].append(j)
+        lines.append("🌍 Futuros NS com antecedência suficiente: "+str(sum(categories.values()))+
+                     " | universo original "+str(base_count)+" | candidatos de novas ligas "+str(sum(map(len,extra_groups.values()))))
+        if extra_groups and len(choices)<MAX_LEAGUES and lim-used>=MAX_LEAGUES+2+RESERVE and monotonic()<deadline:
+            meta_calls=1
+            meta,meta_error=_pedir(sessao,"/leagues",key,{"type":"league","current":"true"})
+            if meta_error and ("limite" in meta_error or "HTTP 429" in meta_error):
+                return finish("⚠️ Quota/limite durante validação de novas ligas; ronda não congelada.")
+            if not meta_error:
+                verified=verified_keys(meta,extra_groups)
+                extras=sorted(verified,key=lambda k:_priority(k,extra_groups))[:min(EXTRA_CAP,MAX_LEAGUES-len(choices))]
+                extra_keys=set(extras)
+                groups.update({k:extra_groups[k] for k in extras})
+                choices.extend(extras)
+            lines.append(f"🌍 Expansão E1: {len(extra_keys)} ligas/épocas verificadas | /leagues {meta_calls} | metadados {'indisponíveis' if meta_error else 'recebidos'}")
     future = sum(len(js) for js in groups.values())
     lines.append(f"📆 {day} | calendário {len(items)} | futuros elegíveis {future} | ligas/épocas {len(groups)}")
-    choices = sorted(groups, key=lambda k:_priority(k, groups))[:MAX_LEAGUES]
     model = AnalisadorInteligente(estatisticas=object())
     min_history = (now-timedelta(days=HISTORY_DAYS)).timestamp()
     selected, analysed = [], []
     failures, exclusions = Counter(), Counter()
+    extra_failures=Counter()
     calls = valid = 0
     weighted_errors = 0
     for lid, season in choices:
+        expanded=(lid,season) in extra_keys
+        errors=extra_failures if expanded else failures
         current = clock().astimezone(TZ)
         if monotonic()>=deadline or current.date()!=day:
-            failures["tempo/data"] += 1
+            errors["tempo/data"] += 1
             break
         if not any(_future(j,current,day) for j in groups[(lid,season)]):
             continue
         calls += 1
         raw, err = _pedir(sessao, "/fixtures", key, {"league":lid,"season":season})
         if err:
-            failures[err] += 1
+            errors[err] += 1
             if "limite" in err or "plano" in err or "HTTP 429" in err:
                 break
             continue
         rows = raw.get("response")
         hist = _historico(_unique(rows), lid, season, now) if isinstance(rows,list) and len(rows)<=1500 else None
         if hist is None:
-            failures["histórico inválido"] += 1
+            errors["histórico inválido"] += 1
             continue
         # Reuse the same archive for W1, with a fixed maximum 180 days.
         wf = None
@@ -135,6 +167,9 @@ def report(agora=None, sessao=None, clock=None, capture=None):
             if not _future(j,clock().astimezone(TZ),day):
                 exclusions["janela pré-jogo"] += 1
                 continue
+            if expanded and not supported(j,hist):
+                exclusions["E1: mínimo 40 FT/8 por equipa"]+=1
+                continue
             a = _analise(j,hist,exclusions)
             if a is None:
                 continue
@@ -149,22 +184,32 @@ def report(agora=None, sessao=None, clock=None, capture=None):
                             s=dict(s,weighted_candidate=candidate)
                     except (ValueError,TypeError,KeyError,ArithmeticError):
                         weighted_errors += 1
+                if expanded:
+                    if "weighted_candidate" not in s:
+                        exclusions["E1: W1 sem suporte"]+=1
+                        continue
+                    s=dict(s,expanded_league=COVERAGE_VERSION)
                 selected.append((s,j))
     current = clock().astimezone(TZ)
     if current.date()!=day:
         return finish("⚠️ Dia mudou durante o ensaio; sem ranking.")
     analysed = [j for j in analysed if _future(j,current,day)]
     selected = [(s,j) for s,j in selected if _future(j,current,day)]
-    selected.sort(key=lambda pair:(-pair[0]["score"],-pair[0]["probabilidade_bruta"],pair[1]["event_id"]))
-    top = selected[:model.MAX_SELECOES]
+    selected.sort(key=lambda pair:(bool(pair[0].get("expanded_league")),-pair[0]["score"],-pair[0]["probabilidade_bruta"],pair[1]["event_id"]))
+    cap=PANEL_CAP if capture is not None else model.MAX_SELECOES
+    top=selected[:cap]
     lines += [f"📚 Históricos válidos {valid}/{calls} | jogos com dados {len(analysed)}",
-              f"🎯 Passam filtros V1.2: {len(selected)} | capacidade de painel {len(top)}/20",
+              f"🎯 Passam filtros V1.2: {len(selected)} | capacidade de painel {len(top)}/{cap}",
               f"📡 /fixtures {1+calls}/{1+MAX_LEAGUES} | reserva {RESERVE}",
               "📊 Mercados no painel de teste: "+(", ".join(f"{m} {n}" for m,n in Counter(s["mercado"] for s,j in top).most_common()) or "nenhum")]
     if exclusions:
         lines.append("ℹ️ Exclusões: "+", ".join(f"{k}: {v}" for k,v in exclusions.most_common()))
     if failures:
         lines.append("⚠️ Falhas: "+", ".join(f"{k}: {v}" for k,v in failures.most_common()))
+    if extra_failures:
+        lines.append("⚠️ Expansão E1 parcial (base independente): "+", ".join(f"{k}: {v}" for k,v in extra_failures.most_common()))
+    if capture is not None:
+        lines.append(f"🌍 E1: {sum(bool(s.get('expanded_league')) for s,j in top)} no painel | limite {cap}, sem mínimo forçado; universo original prioritário.")
     if capture is not None and not failures:
         # Only a technically complete run may freeze an independent R3 panel.
         # Callback rechecks the actual clock and writes solely to its own DB.
