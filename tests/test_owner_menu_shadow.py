@@ -44,7 +44,7 @@ class OwnerMenuTests(unittest.TestCase):
     def test_views_are_read_only_and_exclude_stale_or_void_value(self):
         before=(self.r3.read_bytes(),self.r4.read_bytes())
         today=render(self.root,"today",NOW)
-        self.assertIn("3/20 congeladas",today)
+        self.assertIn("3/12 congeladas",today)
         self.assertIn("Home 4",today)
         top=render(self.root,"top",NOW)
         self.assertIn("Home 1",top)
@@ -97,7 +97,7 @@ class OwnerMenuTests(unittest.TestCase):
         with patch("owner_menu_shadow.datetime", wraps=datetime) as dt:
             dt.now.return_value=NOW
             b.processar_texto_menu(45,"📋 Análises de hoje",45)
-        self.assertIn("3/20 congeladas",b.enviar_mensagem.call_args.args[1])
+        self.assertIn("3/12 congeladas",b.enviar_mensagem.call_args.args[1])
         b.processar_texto_menu(45,"💬 Estado das odds",45)
         self.assertIn("R4",b.enviar_mensagem.call_args.args[1])
         b.enviar_mensagem.reset_mock()

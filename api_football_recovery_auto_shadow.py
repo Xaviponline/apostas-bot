@@ -17,6 +17,7 @@ from fonte_api_football_shadow import TZ,_pedir,_config,_inteiro
 from api_football_same_day_shadow import report,_future,_unique,MIN_LEAD
 from api_football_motor_shadow import _fixture,_fulltime
 from api_football_forca_shadow import UNIVERSO
+from api_football_r3_coverage import PANEL_CAP,VERSION as COVERAGE_VERSION,eligible_name
 from analisador_inteligente import AnalisadorInteligente
 
 SLOTS=(9,10,13,16,19)
@@ -38,6 +39,8 @@ def _connect(path,write=False):
             id INTEGER PRIMARY KEY, version TEXT NOT NULL, captured REAL NOT NULL,
             probs TEXT NOT NULL, lh REAL NOT NULL, la REAL NOT NULL,
             n INTEGER NOT NULL, weight REAL NOT NULL, home_weight REAL NOT NULL, away_weight REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS coverage_r3(
+            id INTEGER PRIMARY KEY,policy TEXT NOT NULL,country TEXT NOT NULL,league TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS settle_runs(day TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS settle_dates(day TEXT PRIMARY KEY,last_attempt TEXT NOT NULL);
         """)
@@ -68,13 +71,15 @@ def due(path,now,fallback):
         return generate,settle
 
 def _freeze(db,day,top,now,slot,clock):
-    """Atomic panel + completion; at most 20 immutable AF IDs."""
+    """Atomic panel + completion; at most twelve new immutable AF IDs."""
     with db:
         saved=0
-        for rank,(s,j) in enumerate(top[:20],1):
+        for rank,(s,j) in enumerate(top[:PANEL_CAP],1):
             actual=clock().astimezone(TZ)
             if actual.date()!=day or not _future(j,actual,day):continue
-            if j["liga_codigo"] not in UNIVERSO:continue
+            expanded=j["liga_codigo"] not in UNIVERSO
+            if expanded and (s.get("expanded_league")!=COVERAGE_VERSION or not eligible_name(j)
+                             or not isinstance(s.get("weighted_candidate"),dict)):continue
             p=s.get("probabilidade")
             m=s.get("mercado")
             if m not in AnalisadorInteligente.LIMITES or type(p) not in (int,float) or not isfinite(p) or not 0<p<1:
@@ -85,6 +90,8 @@ def _freeze(db,day,top,now,slot,clock):
                 (j["event_id"],day.isoformat(),j["liga_codigo"],j["season"],j["casa_id"],j["fora_id"],
                  j["timestamp"],actual.timestamp(),j["casa"]+" vs "+j["fora"],j["liga"],m,p,rank))
             saved+=c.rowcount
+            if c.rowcount and expanded:
+                db.execute("INSERT INTO coverage_r3 VALUES(?,?,?,?)",(j["event_id"],COVERAGE_VERSION,j["pais"],j["liga"]))
             # Only a genuinely new pregame R3 record can carry a W1 candidate.
             candidate=s.get("weighted_candidate")
             if c.rowcount and candidate is not None:
@@ -99,6 +106,9 @@ def _freeze(db,day,top,now,slot,clock):
                         (j["event_id"],VERSION,actual.timestamp(),json.dumps(probs,allow_nan=False),
                          candidate["lh"],candidate["la"],candidate["n"],candidate["weight"],
                          candidate["home_weight"],candidate["away_weight"]))
+                elif expanded:
+                    # Fail closed: the expanded cohort requires a valid W1 companion.
+                    raise ValueError("invalid W1 for expanded league")
         if clock().astimezone(TZ).date()!=day:raise RuntimeError("day rollover")
         db.execute("UPDATE runs SET state='complete' WHERE day=? AND slot=?",(day.isoformat(),slot))
         return saved
@@ -219,7 +229,7 @@ def status(path,now=None):
         done=[r for r in rows if r["state"]=="settled"]
         wins=sum(_outcome(r["market"],r["gh"],r["ga"]) for r in done)
         runs=db.execute("SELECT slot,state FROM runs WHERE day=? ORDER BY slot",(now.date().isoformat(),)).fetchall()
-        return "\n".join([title,f"Hoje: {len(today)}/20 congeladas | {sum(r['sent'] for r in today)} enviadas",
+        return "\n".join([title,f"Hoje: {len(today)}/{max(PANEL_CAP,len(today))} congeladas | {sum(r['sent'] for r in today)} enviadas",
             f"Rondas hoje: "+(", ".join(f"{r['slot']:02d}h {r['state']}" for r in runs) or "nenhuma"),
             f"Total: {len(rows)} | liquidadas {len(done)} | acertos {wins} | falhas {len(done)-wins} | pendentes {sum(r['state']=='pending' for r in rows)} | anuladas {sum(r['state']=='void' for r in rows)}",
             "🔒 Separado do oficial; sem odds, VALUE, ROI ou promoção."])

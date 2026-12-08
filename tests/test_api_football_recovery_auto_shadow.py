@@ -45,7 +45,7 @@ class RecoveryAutoTests(unittest.TestCase):
         self.assertTrue(deliver(self.path,NOW,send))
         self.assertIn("Sem odd Betano validada",send.call_args.args[0])
         self.assertFalse(deliver(self.path,NOW,send))
-        self.assertIn("1/20 congeladas | 1 enviadas",status(self.path,NOW))
+        self.assertIn("1/12 congeladas | 1 enviadas",status(self.path,NOW))
 
     def test_failed_attempt_is_bounded_and_no_late_capture(self):
         with patch("api_football_recovery_auto_shadow.report",return_value="technical failure") as r:
@@ -56,7 +56,7 @@ class RecoveryAutoTests(unittest.TestCase):
         later=NOW+timedelta(hours=1)
         with patch("api_football_recovery_auto_shadow.report",side_effect=successful):
             self.assertIn("saved 0",run(self.path,True,False,later,Mock(),clock=lambda:KO))
-        self.assertIn("0/20 congeladas",status(self.path,NOW))
+        self.assertIn("0/12 congeladas",status(self.path,NOW))
 
     def test_final_only_and_strict_identity(self):
         with patch("api_football_recovery_auto_shadow.report",side_effect=successful):
