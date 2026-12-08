@@ -89,7 +89,7 @@ def _catalogue(raw, league, now):
     rows = _complete(raw)
     if rows is None or len(rows) > 1500:
         return None
-    matches, duplicates = {}, set()
+    matches, duplicates, seen = {}, set(), set()
     earliest = (now-timedelta(days=HISTORY_DAYS)).timestamp()
     latest = now.timestamp()-86400
     for item in rows:
@@ -97,12 +97,14 @@ def _catalogue(raw, league, now):
         if f is None or f["liga_codigo"] != league or f["season"] != SEASON:
             # An incomplete/contradictory league catalogue is not evidence.
             return None
+        mid = f["event_id"]
+        if mid in seen:
+            duplicates.add(mid)
+        seen.add(mid)
         m = _fulltime(f, now)
         if m is None or not earliest <= m["timestamp"] <= latest:
             continue
         mid = m["event_id"]
-        if mid in matches:
-            duplicates.add(mid)
         matches[mid] = m
     return [m for mid,m in matches.items() if mid not in duplicates]
 
@@ -226,6 +228,7 @@ def collect(path, now=None, session=None, clock=None):
             catalogue=[m for m in catalogue if unique[m["event_id"]]==1]
             targets=_select(db,catalogue,now)
             processed=0
+            batch_failures=0
             for i in range(0,len(targets),BATCH):
                 if not can_call():
                     break
@@ -247,6 +250,8 @@ def collect(path, now=None, session=None, clock=None):
                         if mid in details:
                             dups.add(mid)
                         details[mid]=item
+                if items is None:
+                    batch_failures+=1
                 for mid,m in expected.items():
                     evidence=None
                     values=None
@@ -259,11 +264,10 @@ def collect(path, now=None, session=None, clock=None):
                     else:
                         evidence=_hash(details[mid])
                         state,values=extract_xg(details[mid],m,observed)
-                    _store(db,day,m,observed,state,values,evidence)
-                    processed+=1
+                    processed+=int(_store(db,day,m,observed,state,values,evidence))
                 if stop(err):
                     break
-            if good==len(LEAGUES) and processed==len(targets) and not stop(locals().get("err")):
+            if good==len(LEAGUES) and processed==len(targets) and not batch_failures and not stop(locals().get("err")):
                 final_state="complete"
             counts=dict(db.execute("SELECT status,count(*) FROM observations WHERE day=? GROUP BY status",(day,)))
             return (title+f"\nLigas consultadas {good}/{len(LEAGUES)} | FT elegíveis {len(catalogue)}"
