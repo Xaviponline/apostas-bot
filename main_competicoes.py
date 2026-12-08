@@ -2841,6 +2841,18 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     self.enviar_mensagem(chat_id, "⚠️ Estado H indisponível. Sem alterações oficiais.")
             return
 
+        if comando == "/api_football_disponibilidade_shadow":
+            if not self._owner_menu_private(chat_id, user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id, "Formato: /api_football_disponibilidade_shadow (sem argumentos).")
+                return
+            from api_football_availability_shadow import audit
+            path = self._h_shadow_path()
+            self._iniciar_af_shadow(chat_id, "Disponibilidade pré-jogo (AV1)",
+                lambda: audit(path.with_name("af_r3_recovery_shadow.sqlite3") if path else None))
+            return
+
         if comando == "/api_football_xg_shadow":
             if not self._owner_menu_private(chat_id, user_id):
                 return
