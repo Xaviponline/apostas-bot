@@ -242,6 +242,34 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._a2_f1_auto_se_devido()
         self._xg2_auto_se_devido()
         self._av2_auto_se_devido()
+        self._xg3_auto_se_devido()
+
+    def _xg3_auto_se_devido(self):
+        """Prospective local xG companion, never delays or replaces R3."""
+        try:
+            if self._legacy_automatico() or not getattr(self,"owner_id",None) or not getattr(self,"chat_id",None):
+                return
+            if os.getenv("XG3_AUTO_ENABLED","1") != "1" or self._af_shadow_ocupado():
+                return
+            tick=time.monotonic()
+            if tick < getattr(self,"_xg3_next_check",0):
+                return
+            self._xg3_next_check=tick+120
+            root=self._h_shadow_path()
+            if root is None:
+                return
+            now=datetime.now(TZ_PORTUGAL)
+            if any(p.get("data_jogo")==now.date().isoformat() and p.get("modelo_versao")=="V1.2"
+                   for p in self.previsoes.dados.get("previsoes",[]) if isinstance(p,dict)):
+                return
+            from api_football_xg_candidate_shadow import DB_NAME,due,collect
+            from api_football_xg_archive_shadow import DB_NAME as ARCHIVE
+            r3=root.with_name("af_r3_recovery_shadow.sqlite3")
+            path=root.with_name(DB_NAME)
+            if due(r3,path,now):
+                self._iniciar_af_shadow(self.owner_id,"Candidato xG (XG3)",lambda: collect(r3,root.with_name(ARCHIVE),path))
+        except Exception:
+            logging.warning("AF_XG3_SHADOW | candidato isolado indisponível")
 
     def _nr1_auto_se_devido(self):
         """Independent informational native odds, never R4 or VALUE."""
@@ -2974,6 +3002,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                 resposta=report(root.with_name(DB_NAME)) if root else "Volume indisponível."
             except Exception:
                 resposta="Arquivo AV2 indisponível. Sem alterações aos modelos."
+            self.enviar_mensagem(chat_id,resposta)
+            return
+
+        if comando == "/api_football_xg3_status":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id,"Formato: /api_football_xg3_status (sem argumentos).")
+                return
+            from api_football_xg_candidate_shadow import DB_NAME,report
+            root=self._h_shadow_path()
+            try:
+                resposta=report(root.with_name("af_r3_recovery_shadow.sqlite3"),root.with_name(DB_NAME)) if root else "Volume indisponível."
+            except Exception:
+                resposta="Arquivo XG3 indisponível. Sem alterações aos modelos."
             self.enviar_mensagem(chat_id,resposta)
             return
 
