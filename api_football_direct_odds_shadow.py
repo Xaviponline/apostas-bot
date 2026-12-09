@@ -26,6 +26,11 @@ NAMES={
     "Vitória Casa":("Match Winner","Home"),
     "Empate":("Match Winner","Draw"),
     "Vitória Fora":("Match Winner","Away"),
+    "Under 1.5 Golos":("Goals Over/Under","Under 1.5"),
+    "Over 2.5 Golos":("Goals Over/Under","Over 2.5"),
+    "Over 3.5 Golos":("Goals Over/Under","Over 3.5"),
+    "1X (Casa ou Empate)":("Double Chance","Home/Draw"),
+    "X2 (Empate ou Fora)":("Double Chance","Draw/Away"),
     "Under 2.5 Golos":("Goals Over/Under","Under 2.5"),
     "Under 3.5 Golos":("Goals Over/Under","Under 3.5"),
     "Over 1.5 Golos":("Goals Over/Under","Over 1.5"),
@@ -119,7 +124,7 @@ def _price(value):
         return False
 
 
-def inspect(raw,row,catalog,observed):
+def inspect(raw,row,catalog,observed,quotes=None):
     rows=_odds_rows(raw)
     if rows is None:
         return "resposta incompleta",{},None
@@ -169,6 +174,8 @@ def inspect(raw,row,catalog,observed):
         values=[x for x in targets[0]["values"] if isinstance(x,dict) and x.get("value")==label]
         if len(values)==1 and _price(values[0].get("odd")):
             result[bid]=catalog[bid]
+            if quotes is not None:
+                quotes[bid]=float(values[0]["odd"])
     return "mercado identificado" if result else "mercado não identificado",result,age
 
 
