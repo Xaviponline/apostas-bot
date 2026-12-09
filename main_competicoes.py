@@ -237,10 +237,37 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self._fonte_alt_auto_se_devido()
         self._r3_recovery_se_devido()
         self._h_auto_se_devido()
+        self._nr1_auto_se_devido()
         self._mapa_auto_se_devido()
         self._a2_f1_auto_se_devido()
         self._xg2_auto_se_devido()
         self._av2_auto_se_devido()
+
+    def _nr1_auto_se_devido(self):
+        """Independent informational native odds, never R4 or VALUE."""
+        try:
+            if self._legacy_automatico() or not getattr(self,"owner_id",None) or not getattr(self,"chat_id",None):
+                return
+            if os.getenv("NR1_AUTO_ENABLED","1") != "1" or self._af_shadow_ocupado():
+                return
+            tick=time.monotonic()
+            if tick < getattr(self,"_nr1_next_check",0):
+                return
+            self._nr1_next_check=tick+120
+            root=self._h_shadow_path()
+            if root is None:
+                return
+            now=datetime.now(TZ_PORTUGAL)
+            if any(p.get("data_jogo")==now.date().isoformat() and p.get("modelo_versao")=="V1.2"
+                   for p in self.previsoes.dados.get("previsoes",[]) if isinstance(p,dict)):
+                return
+            from api_football_native_reference_shadow import DB_NAME,due,collect
+            r3=root.with_name("af_r3_recovery_shadow.sqlite3")
+            path=root.with_name(DB_NAME)
+            if due(r3,path,now):
+                self._iniciar_af_shadow(self.chat_id,"Referências de odds (NR1)",lambda: collect(r3,path))
+        except Exception:
+            logging.warning("AF_NR1_SHADOW | recolha isolada indisponível")
 
     def _av2_auto_se_devido(self):
         """Low-priority, time-windowed research, never updates R3."""
@@ -2906,6 +2933,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             path = self._h_shadow_path()
             self._iniciar_af_shadow(chat_id, "Disponibilidade pré-jogo (AV1)",
                 lambda: audit(path.with_name("af_r3_recovery_shadow.sqlite3") if path else None))
+            return
+
+        if comando == "/api_football_referencias_status":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id,"Formato: /api_football_referencias_status (sem argumentos).")
+                return
+            from api_football_native_reference_shadow import DB_NAME,report
+            root=self._h_shadow_path()
+            try:
+                resposta=report(root.with_name(DB_NAME)) if root else "Volume indisponível."
+            except Exception:
+                resposta="Arquivo de referências indisponível."
+            self.enviar_mensagem(chat_id,resposta)
             return
 
         if comando == "/api_football_odds_directas":
