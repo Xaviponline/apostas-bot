@@ -256,3 +256,5 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 - [#235](https://github.com/Xaviponline/apostas-bot/pull/235) — XG2: isolated point-in-time xG archive with durable daily quota cap (merged; CI verde; deploy SUCCESS).
 
 - [#236](https://github.com/Xaviponline/apostas-bot/pull/236) — AV2: isolated point-in-time lineup and availability archive (merged; CI verde; deploy SUCCESS; private status verified).
+
+- [#237](https://github.com/Xaviponline/apostas-bot/pull/237) — OD1: direct API-Football odds audit on the same frozen P1 panel (open; CI pendente).
