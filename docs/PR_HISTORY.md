@@ -261,4 +261,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#238](https://github.com/Xaviponline/apostas-bot/pull/238) — OD1: diagnose catalogue rejection and recover bounded native coverage audit (merged; CI verde; deploy SUCCESS; OD1 12/13 cobertura, 0/13 feed <=60min).
 
-- [#239](https://github.com/Xaviponline/apostas-bot/pull/239) — NR1: independent native bookmaker reference prices for R3 (merged; CI verde; deploy SUCCESS; recolha real pendente).
+- [#239](https://github.com/Xaviponline/apostas-bot/pull/239) — NR1: independent native bookmaker reference prices for R3 (merged; CI verde; deploy SUCCESS; primeira amostra 8/8 referências, todas desatualizadas).
