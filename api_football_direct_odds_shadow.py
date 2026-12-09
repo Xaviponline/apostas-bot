@@ -43,8 +43,21 @@ def _stamp(value):
         return None
 
 
-def _catalog(raw):
+def _odds_rows(raw):
+    """Accept documented complete envelopes, including explicitly empty pages."""
     rows=_complete(raw)
+    if rows is not None:
+        return rows
+    if not isinstance(raw,dict) or raw.get("response")!=[] or _inteiro(raw.get("results"))!=0:
+        return None
+    paging=raw.get("paging")
+    if isinstance(paging,dict) and _inteiro(paging.get("total"))==0 and _inteiro(paging.get("current")) in (0,1):
+        return []
+    return None
+
+
+def _catalog(raw):
+    rows=_odds_rows(raw)
     if rows is None or len(rows)>1000:
         return None
     out={}
@@ -55,11 +68,41 @@ def _catalog(raw):
         i=_inteiro(r.get("id"))
         n=r.get("name")
         if (i is None or i<=0 or i in out or not isinstance(n,str)
-                or not n.strip() or n.strip().casefold() in names):
+                or not n.strip() or len(n)>80 or not n.isprintable() or n.strip().casefold() in names):
             return None
         out[i]=n.strip()
         names.add(n.strip().casefold())
     return out
+
+
+def _catalog_reason(raw,err):
+    """Only safe structural diagnostics; never emit the raw supplier payload."""
+    if err:
+        return err
+    rows=_odds_rows(raw)
+    if rows is None:
+        return "envelope/paginação não completa"
+    if not rows:
+        return "catálogo vazio"
+    if len(rows)>1000:
+        return "catálogo acima do limite local"
+    ids,names=set(),set()
+    for r in rows:
+        if not isinstance(r,dict):
+            return "linha inválida"
+        i,n=_inteiro(r.get("id")),r.get("name")
+        if i is None or i<=0 or not isinstance(n,str) or not n.strip() or len(n)>80 or not n.isprintable():
+            return "ID/nome inválido"
+        if i in ids:
+            return "ID duplicado"
+        if n.strip().casefold() in names:
+            return "nome duplicado"
+        ids.add(i);names.add(n.strip().casefold())
+    return "catálogo válido"
+
+
+def _hard_stop(err):
+    return bool(err and any(x in err for x in ("limite","plano","HTTP 429","HTTP 401","HTTP 403")))
 
 
 def _interesting(name):
@@ -77,7 +120,7 @@ def _price(value):
 
 
 def inspect(raw,row,catalog,observed):
-    rows=_complete(raw)
+    rows=_odds_rows(raw)
     if rows is None:
         return "resposta incompleta",{},None
     if not rows:
@@ -99,6 +142,12 @@ def inspect(raw,row,catalog,observed):
     books=data.get("bookmakers")
     if not isinstance(books,list):
         return "bookmakers inválidos",{},age
+    # If catalogue validation failed, use only the self-described IDs/names
+    # of this exact fixture as unverified coverage evidence, never as PT proof.
+    if catalog is None:
+        catalog=_catalog({"response":books,"results":len(books),"paging":{"current":1,"total":1}})
+        if catalog is None:
+            return "casas locais ambíguas/inválidas",{},age
     market,label=NAMES[row["market"]]
     result={}
     seen=set()
@@ -169,11 +218,17 @@ def audit(path,now=None,session=None,clock=None):
     start=monotonic()
     raw,err=_pedir(session,"/odds/bookmakers",key)
     catalog=None if err else _catalog(raw)
+    if _hard_stop(err):
+        return "\n".join(lines+["Catálogo: "+_catalog_reason(raw,err)+". Paragem por acesso/quota; zero pedidos de odds."])
+    if not catalog:
+        lines.append("Catálogo não validado: "+_catalog_reason(raw,err)+". Consulta direta em modo diagnóstico; nomes apenas declarados pelo jogo.")
+        catalog=None
+    else:
+        interesting={i:n for i,n in catalog.items() if _interesting(n)}
+        lines.append(f"Casas no catálogo: {len(catalog)}; Betano/Betclic/Pinnacle: "+
+                     (", ".join(f"{n} ({i})" for i,n in sorted(interesting.items())) or "nenhuma listada"))
     if catalog is None:
-        return "\n".join(lines+["Catálogo de casas indisponível/incompleto. Sem consultas de odds."])
-    interesting={i:n for i,n in catalog.items() if _interesting(n)}
-    lines.append(f"Casas no catálogo: {len(catalog)}; Betano/Betclic/Pinnacle: "+
-                 (", ".join(f"{n} ({i})" for i,n in sorted(interesting.items())) or "nenhuma listada"))
+        lines.append("Sem validação global do catálogo. Nenhuma ausência ou identidade PT poderá ser concluída.")
     lines.append("Uma designação genérica não comprova a versão Portugal.")
     rows=_sample(path,now) if path is not None and Path(path).is_file() else []
     calls=1
@@ -193,22 +248,28 @@ def audit(path,now=None,session=None,clock=None):
         observed=clock().timestamp()
         state,books,age=("falha técnica",{},None) if err else inspect(data,r,catalog,observed)
         counts[state]+=1
-        by_book.update(books.keys())
+        by_book.update(books.items())
         recent=age is not None and age<=3600
         if recent and books:
             fresh+=1
-            fresh_book.update(books.keys())
-        named=[books[i] for i in books if i in interesting]
+            fresh_book.update(books.items())
+        named=[n for n in books.values() if _interesting(n)]
         lines.append(f"• AF {r['id']} | {r['market']} | {state} ({len(books)} casas)"
                      +(" | "+", ".join(named) if named else "")
                      +(f" | feed {age/60:.0f} min" if age is not None else " | feed sem data válida"))
-        if err and any(x in err for x in ("limite","plano","HTTP 429")):
+        if _hard_stop(err):
             break
     lines.append(f"Painel futuro {len(rows)} | odds consultadas {calls-1} | mercado em ≥1 casa {counts['mercado identificado']} | feed ≤60 min {fresh}")
+    interesting={(i,n) for i,n in (catalog or {}).items() if _interesting(n)}
+    interesting.update((i,n) for i,n in by_book if _interesting(n))
     if interesting:
-        lines.append("Casas de interesse: mercado identificado / feed ≤60 min:")
-        lines.extend(f"• {name}: {by_book[i]}/{len(rows)} | {fresh_book[i]}/{len(rows)}"
-                     for i,name in sorted(interesting.items()))
+        lines.append("Casas de interesse: mercado identificado / feed ≤60 min"+ (" (nomes locais não validados):" if catalog is None else ":"))
+        lines.extend(f"• {name}: {by_book[i,name]}/{len(rows)} | {fresh_book[i,name]}/{len(rows)}"
+                     for i,name in sorted(interesting))
+    if catalog is None:
+        ids={i for i,n in by_book}
+        conflicts=sum(len({n for j,n in by_book if j==i})>1 for i in ids)
+        lines.append(f"IDs locais observados {len(ids)} | IDs com nomes divergentes {conflicts}. Evidência não validada globalmente.")
     if counts:
         lines.append("Estados: "+", ".join(f"{k} {v}" for k,v in sorted(counts.items())))
     lines.append(f"Pedidos pagos lógicos {calls}/{MAX_CALLS}; reserva inicial {RESERVE}.")
