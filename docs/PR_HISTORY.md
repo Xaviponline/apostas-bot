@@ -257,4 +257,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#236](https://github.com/Xaviponline/apostas-bot/pull/236) — AV2: isolated point-in-time lineup and availability archive (merged; CI verde; deploy SUCCESS; private status verified).
 
-- [#237](https://github.com/Xaviponline/apostas-bot/pull/237) — OD1: direct API-Football odds audit on the same frozen P1 panel (open; CI pendente).
+- [#237](https://github.com/Xaviponline/apostas-bot/pull/237) — OD1: direct API-Football odds audit on the same frozen P1 panel (merged; CI verde; deploy pendente).
