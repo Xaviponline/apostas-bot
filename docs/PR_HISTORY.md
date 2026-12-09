@@ -255,4 +255,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#235](https://github.com/Xaviponline/apostas-bot/pull/235) — XG2: isolated point-in-time xG archive with durable daily quota cap (merged; CI verde; deploy SUCCESS).
 
-- [#236](https://github.com/Xaviponline/apostas-bot/pull/236) — AV2: isolated point-in-time lineup and availability archive (open; CI pendente).
+- [#236](https://github.com/Xaviponline/apostas-bot/pull/236) — AV2: isolated point-in-time lineup and availability archive (merged; CI verde; deploy pendente).
