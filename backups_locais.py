@@ -59,6 +59,7 @@ class CopiasSeguranca:
         "af_f1_shadow.sqlite3",
         "af_p2_shadow.sqlite3",
         "af_xg2_shadow.sqlite3",
+        "af_av2_shadow.sqlite3",
     )
 
     def __init__(self, pasta):
