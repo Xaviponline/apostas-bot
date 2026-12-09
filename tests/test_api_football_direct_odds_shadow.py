@@ -82,6 +82,41 @@ class DirectOddsTests(unittest.TestCase):
         self.assertEqual(pedir.call_count,1)
         self.assertEqual(MAX_CALLS,21)
 
+    @patch.dict("os.environ",{"API_FOOTBALL_KEY":"fake"})
+    @patch("api_football_direct_odds_shadow._pedir")
+    def test_duplicate_catalogue_does_not_hide_native_coverage(self,pedir):
+        pedir.side_effect=[
+            ({"response":{"subscription":{"active":True,"plan":"Pro"},
+                          "requests":{"current":10,"limit_day":7500}}},None),
+            (response([{"id":7,"name":"Betano"},{"id":8,"name":"Betano"}]),None),
+            (response([odds()]),None)]
+        out=audit(self.path,NOW,Mock(),lambda:NOW)
+        self.assertIn("Catálogo não validado: nome duplicado",out)
+        self.assertIn("nomes locais não validados",out)
+        self.assertIn("Betano: 1/1 | 1/1",out)
+        self.assertIn("IDs locais observados 1",out)
+        self.assertNotIn("1.55",out)
+        self.assertEqual(pedir.call_count,3)
+
+    @patch.dict("os.environ",{"API_FOOTBALL_KEY":"fake"})
+    @patch("api_football_direct_odds_shadow._pedir")
+    def test_catalogue_access_error_stops_before_odds(self,pedir):
+        pedir.side_effect=[
+            ({"response":{"subscription":{"active":True,"plan":"Pro"},
+                          "requests":{"current":10,"limit_day":7500}}},None),
+            (None,"HTTP 403")]
+        self.assertIn("zero pedidos de odds",audit(self.path,NOW,Mock(),lambda:NOW))
+        self.assertEqual(pedir.call_count,2)
+
+    def test_empty_odds_zero_pages_and_ambiguous_local_identity(self):
+        empty={"response":[],"results":0,"paging":{"current":1,"total":0}}
+        self.assertEqual(inspect(empty,ROW,None,NOW.timestamp())[0],"sem odds devolvidas")
+        raw=odds()
+        raw["bookmakers"]*=2
+        self.assertFalse(inspect(response([raw]),ROW,None,NOW.timestamp())[1])
+        self.assertEqual(inspect(response([odds()]),ROW,None,NOW.timestamp())[1],{7:"Betano"})
+        self.assertFalse(inspect(response([odds()]),dict(ROW,id=456),None,NOW.timestamp())[1])
+
     def test_private_command(self):
         b=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
         b.owner_id=45;b.chat_id=-100123;b.username=None
