@@ -59,6 +59,7 @@ class CopiasSeguranca:
         "af_f1_shadow.sqlite3",
         "af_p2_shadow.sqlite3",
         "af_xg2_shadow.sqlite3",
+        "af_xg3_shadow.sqlite3",
         "af_av2_shadow.sqlite3",
         "af_native_reference_shadow.sqlite3",
     )
