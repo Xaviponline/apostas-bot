@@ -108,6 +108,13 @@ def render(root,action,now=None):
         for r in rows:
             lines.append(_line(r,now))
             if r["id"] in comparisons:lines.append(comparisons[r["id"]])
+            if action in {"today","top"}:
+                try:
+                    from api_football_native_reference_shadow import DB_NAME,describe as reference_detail
+                    ref=reference_detail(root/DB_NAME,r,now)
+                    if ref:lines.append(ref)
+                except Exception:
+                    pass  # A separate reference must never break the prediction view.
             if action=="value":
                 detail=describe(r4,r,now)
                 if detail:lines.append(detail)
