@@ -8,7 +8,6 @@ No HTTP, bets, odds, selection, promotion or modification of source stores.
 from collections import Counter,defaultdict
 from contextlib import closing
 from datetime import datetime
-from hashlib import sha256
 import json
 from math import exp,log,isfinite
 from pathlib import Path
@@ -278,7 +277,10 @@ def _matches(q,r,now):
             (q["fixture"],q["day"],q["league"],q["season"],q["home"],q["away"],q["ko"],q["cutoff"],q["market"])
             ==(r["id"],r["day"],r["liga"],r["season"],r["home"],r["away"],r["ko"],r["captured"],r["market"])
             and START.timestamp()<=q["cutoff"]<=q["observed"]<=now.timestamp()
-            and q["observed"]<q["ko"]<END.timestamp()
+            and q["observed"]+MIN_LEAD<=q["ko"]<END.timestamp()
+            and datetime.fromtimestamp(q["cutoff"],TZ).date().isoformat()==q["day"]
+            ==datetime.fromtimestamp(q["observed"],TZ).date().isoformat()
+            ==datetime.fromtimestamp(q["ko"],TZ).date().isoformat()
             and r["market"] in MARKETS and q["r3"]==r["prob"]
             and all(_prob(q[k]) for k in ("r3","w1","control","xg")))
 
