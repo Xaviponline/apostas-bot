@@ -2908,6 +2908,18 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                 lambda: audit(path.with_name("af_r3_recovery_shadow.sqlite3") if path else None))
             return
 
+        if comando == "/api_football_odds_directas":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id,"Formato: /api_football_odds_directas (sem argumentos).")
+                return
+            from api_football_direct_odds_shadow import audit
+            root=self._h_shadow_path()
+            self._iniciar_af_shadow(chat_id,"Odds nativas (OD1)",
+                lambda: audit(root.with_name("af_p1_shadow.sqlite3") if root else None))
+            return
+
         if comando == "/api_football_av2_status":
             if not self._owner_menu_private(chat_id,user_id):
                 return
