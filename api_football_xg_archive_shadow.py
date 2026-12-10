@@ -85,7 +85,7 @@ def _hash(raw):
         return None
 
 
-def _catalogue(raw, league, now):
+def _catalogue(raw, league, now, season=SEASON):
     rows = _complete(raw)
     if rows is None or len(rows) > 1500:
         return None
@@ -94,7 +94,7 @@ def _catalogue(raw, league, now):
     latest = now.timestamp()-86400
     for item in rows:
         f = _fixture(item)
-        if f is None or f["liga_codigo"] != league or f["season"] != SEASON:
+        if f is None or f["liga_codigo"] != league or f["season"] != season:
             # An incomplete/contradictory league catalogue is not evidence.
             return None
         mid = f["event_id"]
@@ -109,8 +109,8 @@ def _catalogue(raw, league, now):
     return [m for mid,m in matches.items() if mid not in duplicates]
 
 
-def _fair(groups, limit):
-    queues = [deque(groups.get(l,())) for l in LEAGUES]
+def _fair(groups, limit, leagues=LEAGUES):
+    queues = [deque(groups.get(l,())) for l in leagues]
     selected = []
     while len(selected)<limit and any(queues):
         for q in queues:
@@ -119,7 +119,7 @@ def _fair(groups, limit):
     return selected
 
 
-def _select(db, matches, now):
+def _select(db, matches, now, leagues=LEAGUES, new_cap=NEW_CAP, recheck_cap=RECHECK_CAP):
     """Unseen fixtures first, small independent allocation for re-observation."""
     latest = {}
     for r in db.execute("SELECT fixture,observed,status FROM observations ORDER BY observed,day"):
@@ -135,9 +135,9 @@ def _select(db, matches, now):
                 revisit[m["liga_codigo"]].append((old["observed"],m))
     revisits = {k:[m for _,m in sorted(v,key=lambda x:(x[0],x[1]["event_id"]))]
                 for k,v in revisit.items()}
-    review = _fair(revisits,RECHECK_CAP)
+    review = _fair(revisits,recheck_cap,leagues)
     # Unused review capacity can serve the initial bootstrap.
-    return _fair(new, NEW_CAP+RECHECK_CAP-len(review))+review
+    return _fair(new, new_cap+recheck_cap-len(review),leagues)+review
 
 
 def _store(db, day, m, observed, state, values, evidence):
@@ -162,11 +162,16 @@ def _store(db, day, m, observed, state, values, evidence):
             (day,m["event_id"],*identity,observed.timestamp(),VERSION,state,xh,xa,evidence)).rowcount)
 
 
-def collect(path, now=None, session=None, clock=None):
+def collect(path, now=None, session=None, clock=None, *, league_seasons=None,
+            max_calls=MAX_CALLS, new_cap=NEW_CAP, recheck_cap=RECHECK_CAP,
+            max_seconds=MAX_SECONDS, title="🔬 XG2 — ARQUIVO TEMPORAL | OWNER SHADOW"):
+    league_seasons=tuple(league_seasons if league_seasons is not None else ((l,SEASON) for l in LEAGUES))
+    if (not league_seasons or len({l for l,_ in league_seasons})!=len(league_seasons)
+            or len(league_seasons)>max_calls or new_cap+recheck_cap>(max_calls-len(league_seasons))*BATCH):
+        raise ValueError("invalid archive collection policy")
     clock=clock or (lambda:datetime.now(TZ))
     now=(now or clock()).astimezone(TZ)
     day=now.date().isoformat()
-    title="🔬 XG2 — ARQUIVO TEMPORAL | OWNER SHADOW"
     if not _window(now):
         return title+"\nFora da janela de recolha. Zero pedidos."
     if not Path(path).parent.is_dir():
@@ -191,13 +196,13 @@ def collect(path, now=None, session=None, clock=None):
             cap=_inteiro(quota.get("limit_day")) if isinstance(quota,dict) else None
             if (err or not isinstance(sub,dict) or sub.get("active") is not True
                     or str(sub.get("plan") or "").lower() not in {"pro","ultra","mega"}
-                    or used is None or cap is None or cap-used<MAX_CALLS+RESERVE):
+                    or used is None or cap is None or cap-used<max_calls+RESERVE):
                 final_state="quota"
                 return title+"\nConta/quota insuficiente; zero pedidos pagos."
-            deadline=monotonic()+MAX_SECONDS
+            deadline=monotonic()+max_seconds
             def can_call():
                 t=clock().astimezone(TZ)
-                return (calls<MAX_CALLS and monotonic()<deadline and
+                return (calls<max_calls and monotonic()<deadline and
                         t.date().isoformat()==day and t.hour==22)
             def call(params):
                 nonlocal calls
@@ -209,24 +214,24 @@ def collect(path, now=None, session=None, clock=None):
                 return err and any(s in err for s in ("limite","plano","HTTP 429"))
             catalogue=[]
             good=0
-            for league in LEAGUES:
+            for league,season in league_seasons:
                 if not can_call():
                     break
-                raw,err=call({"league":league,"season":SEASON})
+                raw,err=call({"league":league,"season":season})
                 observed=clock().astimezone(TZ)
-                matches=None if err else _catalogue(raw,league,now)
+                matches=None if err else _catalogue(raw,league,now,season)
                 with db:
                     db.execute("INSERT INTO catalogues VALUES(?,?,?,?,?,?)",
-                               (day,league,SEASON,"ok" if matches is not None else "falha",
+                               (day,league,season,"ok" if matches is not None else "falha",
                                 len(matches) if matches is not None else 0,observed.timestamp()))
                 if matches is not None:
                     catalogue.extend(matches)
                     good+=1
                 if stop(err):
-                    return title+f"\nInterrompido por proteção de quota/plano; {calls}/{MAX_CALLS} pedidos."
+                    return title+f"\nInterrompido por proteção de quota/plano; {calls}/{max_calls} pedidos."
             unique=Counter(m["event_id"] for m in catalogue)
             catalogue=[m for m in catalogue if unique[m["event_id"]]==1]
-            targets=_select(db,catalogue,now)
+            targets=_select(db,catalogue,now,tuple(l for l,_ in league_seasons),new_cap,recheck_cap)
             processed=0
             batch_failures=0
             for i in range(0,len(targets),BATCH):
@@ -267,12 +272,12 @@ def collect(path, now=None, session=None, clock=None):
                     processed+=int(_store(db,day,m,observed,state,values,evidence))
                 if stop(err):
                     break
-            if good==len(LEAGUES) and processed==len(targets) and not batch_failures and not stop(locals().get("err")):
+            if good==len(league_seasons) and processed==len(targets) and not batch_failures and not stop(locals().get("err")):
                 final_state="complete"
             counts=dict(db.execute("SELECT status,count(*) FROM observations WHERE day=? GROUP BY status",(day,)))
-            return (title+f"\nLigas consultadas {good}/{len(LEAGUES)} | FT elegíveis {len(catalogue)}"
+            return (title+f"\nLigas consultadas {good}/{len(league_seasons)} | FT elegíveis {len(catalogue)}"
                     +f"\nAlvo {len(targets)} | observações {sum(counts.values())} | xG bilateral {counts.get('xG bilateral',0)}"
-                    +f"\nPedidos {calls}/{MAX_CALLS} | estado {final_state}"
+                    +f"\nPedidos {calls}/{max_calls} | estado {final_state}"
                     +"\nCaptura real; histórico não reconstruído. Sem alterações aos modelos.")
         finally:
             with db:
