@@ -59,7 +59,9 @@ class DiagnosticsTests(unittest.TestCase):
         b.enviar_mensagem=Mock()
         b._h_shadow_path=Mock(return_value=self.root/"h")
         b.processar_comando(-100123,"/r3_comparacao",user_id=45)
-        b.enviar_mensagem.assert_not_called()
+        b.enviar_mensagem.assert_called_once()
+        self.assertIn("painel pessoal é privado",b.enviar_mensagem.call_args.args[1])
+        b.enviar_mensagem.reset_mock()
         b.processar_comando(45,"/r3_comparacao",user_id=45)
         self.assertIn("COMPARAÇÃO PAREADA",b.enviar_mensagem.call_args.args[1])
 
