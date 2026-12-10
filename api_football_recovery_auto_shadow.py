@@ -190,7 +190,14 @@ def run(path,generate,settle,agora=None,sessao=None,clock=None):
             if settled and settled.startswith("📊 R3 — RESULTADOS EXPERIMENTAIS"):
                 try:
                     from api_football_r3_comparison_shadow import report as paired_report
-                    messages.append(paired_report(path,clock()))
+                    comparison=paired_report(path,clock())
+                    # Leave room for the worker's Telegram suffix; keep the
+                    # original settlement result even when diagnostics are long.
+                    combined="\n\n".join([*messages,comparison])
+                    if len(combined.encode("utf-16-le"))//2<=3800:
+                        messages.append(comparison)
+                    else:
+                        messages.append("📐 Comparação pareada disponível no privado: /r3_comparacao")
                 except Exception:
                     logging.warning("AF_R3_COMPARE_SHADOW | comparação local indisponível")
         return "\n\n".join(x for x in messages if x) or "ℹ️ R3 já reclamado; sem novos pedidos."
