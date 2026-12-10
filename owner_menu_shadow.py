@@ -20,6 +20,7 @@ BUTTONS=(
     ("🌍 Campeonatos","🧠 Modelo H1"),
     ("🧪 Banca virtual","🛠 Estado do sistema"),
     ("🧠 Consenso R3/W1","📐 Comparação R3/W1"),
+    ("🎚 Calibração RC1",),
     ("🏠 Menu principal",),
 )
 ACTIONS={
@@ -34,13 +35,14 @@ ACTIONS={
     "🧪 Banca virtual":"paper",
     "🧠 Consenso R3/W1":"consensus",
     "📐 Comparação R3/W1":"comparison",
+    "🎚 Calibração RC1":"calibration",
     "🛠 Estado do sistema":"system",
     "🏠 Menu principal":"menu",
 }
 COMMANDS={
     "/r3_hoje":"today","/r3_top5":"top","/r3_value":"value",
     "/r3_resultados":"results","/r3_performance":"performance",
-    "/r3_ligas":"leagues","/r3_banca":"paper","/r3_consenso":"consensus","/r3_comparacao":"comparison","/menu":"menu",
+    "/r3_ligas":"leagues","/r3_banca":"paper","/r3_consenso":"consensus","/r3_comparacao":"comparison","/r3_calibracao":"calibration","/menu":"menu",
 }
 
 def keyboard():
@@ -88,6 +90,9 @@ def render(root,action,now=None):
     now=(now or datetime.now(TZ)).astimezone(TZ)
     root=Path(root);day=now.date().isoformat()
     r3=root/"af_r3_recovery_shadow.sqlite3";r4=root/"af_r4_quotes_shadow.sqlite3"
+    if action=="calibration":
+        from api_football_r3_calibration_readiness import report
+        return report(r3,now)
     if action=="comparison":
         from api_football_r3_comparison_shadow import report
         return report(r3,now)
