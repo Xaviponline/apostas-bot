@@ -15,7 +15,6 @@ from api_football_xg_archive_shadow import _db,collect as archive_collect,due as
 
 DB_NAME="af_xg2e_shadow.sqlite3"
 START=datetime(2026,12,10,22,tzinfo=TZ)
-CUTOFF=datetime(2026,12,11,tzinfo=TZ)
 CAP=14
 MAX_CALLS=44
 NEW_CAP=520
@@ -57,7 +56,7 @@ def _select_roster(r3):
 
 def due(r3,path,now):
     now=now.astimezone(TZ)
-    return START<=now and now.hour==22 and (bool(roster(path)) or now<CUTOFF) and archive_due(path,now)
+    return START<=now and now.hour==22 and archive_due(path,now)
 
 
 def collect(r3,path,now=None,session=None,clock=None):
@@ -74,7 +73,8 @@ def collect(r3,path,now=None,session=None,clock=None):
             pairs=_roster(db)
             if not pairs:
                 actual=clock().astimezone(TZ)
-                if not START<=actual<CUTOFF:return title+"\nPrazo de pré-registo fechado. Zero pedidos."
+                if actual<START or actual.date()!=now.date() or actual.hour!=22:
+                    return title+"\nFora da janela. Zero pedidos."
                 pairs=_select_roster(r3)
                 if len(pairs)!=CAP:return title+"\nUniverso incompleto. Zero pedidos."
                 db.executemany("INSERT INTO expansion_roster VALUES(?,?,?,?)",
