@@ -102,14 +102,22 @@ def report(agora=None, sessao=None, clock=None, capture=None):
         # the previous universe, H1, and all historical selections stay frozen.
         extra_groups=defaultdict(list)
         categories=Counter()
+        outside=Counter()
         for item in _unique(items):
             j=_fixture(item)
             if not _future(j,now,day):continue
             categories[categoria(j)]+=1
             if j["liga_codigo"] not in UNIVERSO and eligible_name(j):
                 extra_groups[(j["liga_codigo"],j["season"])].append(j)
+            elif (j["liga_codigo"],j["season"]) not in groups or categoria(j) not in {"ESPN candidata","outras sénior/indeterminadas"}:
+                outside[(j["liga_codigo"],j["season"],j["pais"],j["liga"],categoria(j))]+=1
         lines.append("🌍 Futuros NS com antecedência suficiente: "+str(sum(categories.values()))+
                      " | universo original "+str(base_count)+" | candidatos de novas ligas "+str(sum(map(len,extra_groups.values()))))
+        lines.append("🔎 Cobertura por categoria: "+", ".join(f"{k} {v}" for k,v in sorted(categories.items())))
+        lines.append(f"Fora do universo/candidatos E1: {sum(outside.values())} jogos em {len({(k[0],k[1]) for k in outside})} ligas/épocas.")
+        senior=[(k,n) for k,n in outside.items() if k[4] in {"ESPN candidata","outras sénior/indeterminadas"}]
+        for (lid,season,country,name,cat),n in sorted(senior,key=lambda x:(-x[1],x[0]))[:6]:
+            lines.append(f"• Candidata a auditoria (não aprovada): AF {lid}/{season} | {country[:25]} / {name[:40]} | {n} jogos")
         if extra_groups and len(choices)<MAX_LEAGUES and lim-used>=MAX_LEAGUES+2+RESERVE and monotonic()<deadline:
             meta_calls=1
             meta,meta_error=_pedir(sessao,"/leagues",key,{"type":"league","current":"true"})
@@ -202,6 +210,8 @@ def report(agora=None, sessao=None, clock=None, capture=None):
               f"🎯 Passam filtros V1.2: {len(selected)} | capacidade de painel {len(top)}/{cap}",
               f"📡 /fixtures {1+calls}/{1+MAX_LEAGUES} | reserva {RESERVE}",
               "📊 Mercados no painel de teste: "+(", ".join(f"{m} {n}" for m,n in Counter(s["mercado"] for s,j in top).most_common()) or "nenhum")]
+    if capture is not None:
+        lines.append(f"Funil: {future} elegíveis | {len(analysed)} com dados | {len(selected)} passam seleção | {len(top)} no painel.")
     if exclusions:
         lines.append("ℹ️ Exclusões: "+", ".join(f"{k}: {v}" for k,v in exclusions.most_common()))
     if failures:
