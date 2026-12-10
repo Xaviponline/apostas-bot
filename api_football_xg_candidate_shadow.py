@@ -8,6 +8,7 @@ No HTTP, bets, odds, selection, promotion or modification of source stores.
 from collections import Counter,defaultdict
 from contextlib import closing
 from datetime import datetime
+from dataclasses import dataclass
 import json
 from math import exp,log,isfinite
 from pathlib import Path
@@ -35,6 +36,18 @@ DAYS=70
 PSEUDO=8.
 MIN_LEAD=900
 CAP=12
+
+@dataclass(frozen=True)
+class Policy:
+    version: str
+    label: str
+    start: datetime
+    end: datetime
+    review: datetime
+    leagues: tuple
+    seed: int
+
+ORIGINAL=Policy(VERSION,"XG3",START,END,REVIEW,tuple((l,SEASON) for l in LEAGUES),240)
 
 
 def _db(path,write=False):
@@ -78,8 +91,8 @@ def _unique_json(s):
     return json.loads(s,object_pairs_hook=pairs)
 
 
-def _rows(r3,path,now):
-    if not START<=now<END or not Path(r3).is_file() or not round_complete(r3,now):
+def _rows(r3,path,now,policy=ORIGINAL):
+    if not policy.start<=now<policy.end or not Path(r3).is_file() or not round_complete(r3,now):
         return []
     day=now.date().isoformat()
     with closing(_connect(r3)) as db:
@@ -88,7 +101,7 @@ def _rows(r3,path,now):
             FROM predictions p LEFT JOIN weighted_w1 w ON p.id=w.id
             WHERE p.day=? AND p.state='pending' AND p.captured>=? AND p.captured<=?
             AND p.ko>=? AND p.ko<? ORDER BY p.rank,p.id""",
-            (day,START.timestamp(),now.timestamp(),now.timestamp()+MIN_LEAD,END.timestamp()))]
+            (day,policy.start.timestamp(),now.timestamp(),now.timestamp()+MIN_LEAD,policy.end.timestamp()))]
     seen=set()
     if Path(path).is_file():
         with closing(_db(path)) as db:
@@ -96,8 +109,8 @@ def _rows(r3,path,now):
     return [r for r in rows if r["id"] not in seen][:CAP]
 
 
-def due(r3,path,now):
-    return bool(_rows(r3,path,now.astimezone(TZ)))
+def due(r3,path,now,policy=ORIGINAL):
+    return bool(_rows(r3,path,now.astimezone(TZ),policy))
 
 
 def _identity(r):
@@ -184,9 +197,9 @@ def _market(lh,la,market):
     return values[market]
 
 
-def candidate(archive,r):
+def candidate(archive,r,policy=ORIGINAL):
     """Pure local computation; return state, immutable evidence if eligible."""
-    if r["liga"] not in LEAGUES or r["season"]!=SEASON:
+    if (r["liga"],r["season"]) not in policy.leagues:
         return "liga/época fora XG2",None
     if r["market"] not in MARKETS or not _prob(r["prob"]):
         return "R3 inválido",None
@@ -228,11 +241,11 @@ def candidate(archive,r):
     return "observada",(r["prob"],w,control,xg,len(hist),counts[h],counts[a],lx,la,manifest)
 
 
-def collect(r3,archive,path,now=None,clock=None):
+def collect(r3,archive,path,now=None,clock=None,policy=ORIGINAL):
     clock=clock or (lambda:datetime.now(TZ))
     now=(now or clock()).astimezone(TZ)
-    rows=_rows(r3,path,now)
-    title="🧠 XG3 — CANDIDATO xG | OWNER SHADOW"
+    rows=_rows(r3,path,now,policy)
+    title=f"🧠 {policy.label} — CANDIDATO xG | OWNER SHADOW"
     if not rows:
         return title+"\nSem jogos elegíveis. Zero pedidos."
     counts=Counter()
@@ -240,44 +253,44 @@ def collect(r3,archive,path,now=None,clock=None):
     with closing(_db(path,True)) as db:
         for r in rows:
             before=clock().astimezone(TZ)
-            if not START<=before<END or before.date()!=now.date():
+            if not policy.start<=before<policy.end or before.date()!=now.date():
                 break
             if (not all(_num(r[k]) for k in ("captured","ko"))
-                    or not START.timestamp()<=r["captured"]<=before.timestamp()<r["ko"]
+                    or not policy.start.timestamp()<=r["captured"]<=before.timestamp()<r["ko"]
                     or r["ko"]-before.timestamp()<MIN_LEAD
                     or datetime.fromtimestamp(r["captured"],TZ).date().isoformat()!=r["day"]
                     or datetime.fromtimestamp(r["ko"],TZ).date().isoformat()!=r["day"]):
                 continue
             try:
-                state,values=candidate(archive,r)
+                state,values=candidate(archive,r,policy)
             except (ValueError,TypeError,KeyError,OverflowError,sqlite3.Error):
                 state,values="erro técnico",None
             actual=clock().astimezone(TZ)
             if (actual.date()!=before.date() or not before.timestamp()<=actual.timestamp()<r["ko"]
-                    or r["ko"]-actual.timestamp()<MIN_LEAD or not START<=actual<END):
+                    or r["ko"]-actual.timestamp()<MIN_LEAD or not policy.start<=actual<policy.end):
                 continue
             with db:
                 saved=db.execute("""INSERT OR IGNORE INTO candidates(
                     fixture,version,day,league,season,home,away,ko,cutoff,observed,market,state,
                     r3,w1,control,xg,n,nh,na,lh,la,evidence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (r["id"],VERSION,r["day"],r["liga"],r["season"],r["home"],r["away"],
+                    (r["id"],policy.version,r["day"],r["liga"],r["season"],r["home"],r["away"],
                      r["ko"],r["captured"],actual.timestamp(),r["market"],state,
                      *(values if values is not None else (None,)*10))).rowcount
             if saved:
                 counts[state]+=1
                 lines.append(f"• AF {r['id']} | {r['market']} | {state}"+
-                    (f" | R3 {values[0]:.1%} W1 {values[1]:.1%} controlo {values[2]:.1%} XG3 {values[3]:.1%} | {values[4]} FT" if values else ""))
+                    (f" | R3 {values[0]:.1%} W1 {values[1]:.1%} controlo {values[2]:.1%} {policy.label} {values[3]:.1%} | {values[4]} FT" if values else ""))
     lines.append("Estados: "+(", ".join(f"{k} {v}" for k,v in sorted(counts.items())) or "sem novas capturas"))
     lines.append("Candidato isolado, sem alteração R3/W1, odds ou indicação de aposta. Zero pedidos.")
     return "\n".join(lines)
 
 
-def _matches(q,r,now):
-    return (q["version"]==VERSION and q["state"]=="observada" and
+def _matches(q,r,now,policy=ORIGINAL):
+    return (q["version"]==policy.version and q["state"]=="observada" and
             (q["fixture"],q["day"],q["league"],q["season"],q["home"],q["away"],q["ko"],q["cutoff"],q["market"])
             ==(r["id"],r["day"],r["liga"],r["season"],r["home"],r["away"],r["ko"],r["captured"],r["market"])
-            and START.timestamp()<=q["cutoff"]<=q["observed"]<=now.timestamp()
-            and q["observed"]+MIN_LEAD<=q["ko"]<END.timestamp()
+            and policy.start.timestamp()<=q["cutoff"]<=q["observed"]<=now.timestamp()
+            and q["observed"]+MIN_LEAD<=q["ko"]<policy.end.timestamp()
             and datetime.fromtimestamp(q["cutoff"],TZ).date().isoformat()==q["day"]
             ==datetime.fromtimestamp(q["observed"],TZ).date().isoformat()
             ==datetime.fromtimestamp(q["ko"],TZ).date().isoformat()
@@ -285,25 +298,26 @@ def _matches(q,r,now):
             and all(_prob(q[k]) for k in ("r3","w1","control","xg")))
 
 
-def report(r3,path,now=None):
+def report(r3,path,now=None,policy=ORIGINAL):
     now=(now or datetime.now(TZ)).astimezone(TZ)
-    lines=["🧠 XG3 — VALIDAÇÃO PROSPETIVA | OWNER SHADOW",
-           "Inclusão 10/12/2026–08/01/2027; revisão a partir de 16/01. Zero pedidos.",
-           "Ordem R3 / W1 / CW1 / controlo de golos / XG3."]
+    from datetime import timedelta
+    lines=[f"🧠 {policy.label} — VALIDAÇÃO PROSPETIVA | OWNER SHADOW",
+           f"Inclusão {policy.start:%d/%m/%Y}–{policy.end-timedelta(days=1):%d/%m/%Y}; revisão a partir de {policy.review:%d/%m}. Zero pedidos.",
+           f"Ordem R3 / W1 / CW1 / controlo de golos / {policy.label}."]
     if not Path(path).is_file() or not Path(r3).is_file():
         return "\n".join(lines+["Ainda sem capturas."])
     with closing(_db(path)) as db:
-        qs=[dict(q) for q in db.execute("SELECT * FROM candidates WHERE version=?",(VERSION,))]
+        qs=[dict(q) for q in db.execute("SELECT * FROM candidates WHERE version=?",(policy.version,))]
     with closing(_connect(r3)) as db:
         rs={r["id"]:dict(r) for r in db.execute("SELECT * FROM predictions WHERE captured>=? AND captured<?",
-                                                   (START.timestamp(),END.timestamp()))}
+                                                   (policy.start.timestamp(),policy.end.timestamp()))}
     states=Counter(q["state"] for q in qs)
     finals=[];pending=void=invalid=0
     for q in qs:
         if q["state"]!="observada":
             continue
         r=rs.get(q["fixture"])
-        if r is None or not _matches(q,r,now):
+        if r is None or not _matches(q,r,now,policy):
             invalid+=1
             continue
         y=_result(r,now)
@@ -314,7 +328,7 @@ def report(r3,path,now=None):
         else:invalid+=1
     n=len(finals)
     days=len({d for d,_,_ in finals})
-    lines.append(f"R3 no período {len(rs)} | estados XG3: "+(", ".join(f"{k} {v}" for k,v in sorted(states.items())) or "nenhum"))
+    lines.append(f"R3 no período {len(rs)} | estados {policy.label}: "+(", ".join(f"{k} {v}" for k,v in sorted(states.items())) or "nenhum"))
     lines.append(f"Finais pareados {n}/{MIN_FINAL} | dias {days}/{MIN_DAYS} | pendentes {pending} | anulados {void} | inválidos {invalid}")
     if n:
         b=[sum((p[i]-y)**2 for _,p,y in finals)/n for i in range(5)]
@@ -323,7 +337,7 @@ def report(r3,path,now=None):
         lines.extend(["Brier: "+" / ".join(f"{v:.3f}" for v in b),
                       "LogLoss: "+" / ".join(f"{v:.3f}" for v in ll),
                       "Gap (pp): "+" / ".join(f"{v*100:+.1f}" for v in gap)])
-    ready=now>=REVIEW and n>=MIN_FINAL and days>=MIN_DAYS and pending==invalid==0
+    ready=now>=policy.review and n>=MIN_FINAL and days>=MIN_DAYS and pending==invalid==0
     if ready:
         # Fixed day-block bootstrap of primary XG3-W1 Brier difference and
         # incremental xG effect versus the identical-history goals control.
@@ -332,12 +346,12 @@ def report(r3,path,now=None):
         for day,p,y in finals:
             groups[day].append(((p[4]-y)**2-(p[1]-y)**2,(p[4]-y)**2-(p[3]-y)**2))
         blocks=[(len(v),sum(x[0] for x in v),sum(x[1] for x in v)) for _,v in sorted(groups.items())]
-        rng=Random(240); samples=[[],[]]
+        rng=Random(policy.seed); samples=[[],[]]
         for _ in range(2000):
             draw=rng.choices(blocks,k=len(blocks))
             size=sum(x[0] for x in draw)
             for i in range(2):samples[i].append(sum(x[i+1] for x in draw)/size)
-        for label,s in zip(("XG3−W1 (primário)","XG3−controlo"),samples):
+        for label,s in zip((f"{policy.label}−W1 (primário)",f"{policy.label}−controlo"),samples):
             s.sort()
             lines.append(f"IC95% Δ Brier {label}: [{s[49]:+.4f}, {s[1949]:+.4f}]")
     lines.append("Gate de amostra/data cumprido; revisão manual necessária." if ready else "Gate de amostra/data ainda não cumprido.")
