@@ -3,7 +3,7 @@
 No retroactive fitting, model selection, odds or change to the CW1 cohort.
 The rolling interval is an operational view, not an evaluation gate.
 """
-from collections import defaultdict
+from collections import Counter,defaultdict
 from contextlib import closing
 from datetime import datetime,timedelta
 from math import isfinite,log
@@ -26,24 +26,42 @@ def _pairs(items):
         out[k]=v
     return out
 
-def _valid(row,now):
-    if (row["market"] not in MARKETS or row["w_version"]!="W1"
-            or row["captured"]!=row["w_capture"] or not _prob(row["prob"])
-            or not all(type(row[k]) in (float,int) and isfinite(row[k]) for k in ("captured","ko"))
+def _classify(row,now):
+    """Report observable reasons, never infer why an absent W1 was not saved."""
+    if row["state"]!="settled":
+        return "não liquidada",None
+    if row["market"] not in MARKETS or not _prob(row["prob"]):
+        return "R3 mercado/probabilidade inválidos",None
+    if (not all(type(row[k]) in (float,int) and isfinite(row[k]) for k in ("captured","ko"))
             or not row["captured"]<row["ko"]<=now.timestamp()):
-        return None
+        return "R3 captura/hora inválida",None
     if not datetime.fromtimestamp(row["captured"],TZ).date().isoformat()==row["day"]==datetime.fromtimestamp(row["ko"],TZ).date().isoformat():
-        return None
-    try:
-        w=json.loads(row["w_probs"],object_pairs_hook=_pairs)[row["market"]]
-    except (ValueError,TypeError,KeyError):
-        return None
-    if not _prob(w):
-        return None
+        return "R3 data incompatível",None
     y=_result(row,now)
-    if y is None:return None
+    if y is None:
+        return "resultado inválido/não verificável",None
+    if row["w_version"] is None:
+        return "sem registo W1",None
+    if row["w_version"]!="W1":
+        return "versão W1 incompatível",None
+    if row["captured"]!=row["w_capture"]:
+        return "captura W1 diferente",None
+    try:
+        values=json.loads(row["w_probs"],object_pairs_hook=_pairs)
+    except (ValueError,TypeError):
+        return "JSON W1 inválido/duplicado",None
+    if not isinstance(values,dict):
+        return "JSON W1 inválido/duplicado",None
+    if row["market"] not in values:
+        return "mercado ausente W1",None
+    w=values[row["market"]]
+    if not _prob(w):
+        return "probabilidade W1 inválida",None
     p=row["prob"]
-    return (p,w,(p+w)/2),y
+    return "par válido",((p,w,(p+w)/2),y)
+
+def _valid(row,now):
+    return _classify(row,now)[1]
 
 def _metrics(rows):
     n=len(rows)
@@ -68,15 +86,30 @@ def report(path,now=None):
             FROM predictions p LEFT JOIN weighted_w1 w ON p.id=w.id
             WHERE p.day>=? AND p.day<? ORDER BY p.day,p.id""",(start.isoformat(),end.isoformat())).fetchall()
     pairs=[];by_day=defaultdict(list);by_market=defaultdict(list)
+    missing=Counter();coverage=defaultdict(Counter)
     settled=sum(r["state"]=="settled" for r in rows)
     for r in rows:
+        if r["state"]!="settled":
+            continue
+        coverage[r["day"]]["liquidadas"]+=1
         try:
-            v=_valid(r,now)
+            reason,v=_classify(r,now)
         except (ValueError,TypeError,OverflowError,OSError):
-            v=None
+            reason,v="dados inválidos",None
         if v is not None:
             pairs.append(v);by_day[r["day"]].append(v);by_market[r["market"]].append(v)
+            coverage[r["day"]]["pares"]+=1
+        else:
+            missing[reason]+=1
     lines.append(f"R3 registadas {len(rows)} | liquidadas {settled} | pares válidos {len(pairs)} | liquidadas sem par válido {settled-len(pairs)}")
+    if settled:
+        lines.append(f"Cobertura W1 comparável: {len(pairs)/settled:.1%}")
+        if missing:
+            lines.append("Sem par — "+", ".join(f"{k}: {v}" for k,v in sorted(missing.items())))
+            if missing["sem registo W1"]:
+                lines.append("Ausência de registo não prova falha técnica ou falta de histórico.")
+        for day,g in sorted(coverage.items(),reverse=True)[:7]:
+            lines.append(f"• {day}: {g['pares']}/{g['liquidadas']} pares")
     if pairs:
         fmt=lambda vs:" / ".join(f"{v:.3f}" for v in vs)
         b,ll,gap=_metrics(pairs)
