@@ -3082,21 +3082,6 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id,resposta)
             return
 
-        if comando == "/r3_comparacao":
-            if not self._owner_menu_private(chat_id,user_id):
-                return
-            if argumentos.strip():
-                self.enviar_mensagem(chat_id,"Formato: /r3_comparacao (sem argumentos).")
-                return
-            from api_football_r3_comparison_shadow import report
-            root=self._h_shadow_path()
-            try:
-                resposta=report(root.with_name("af_r3_recovery_shadow.sqlite3") if root else None)
-            except Exception:
-                resposta="Comparação local indisponível. Sem alterações aos modelos."
-            self.enviar_mensagem(chat_id,resposta)
-            return
-
         if comando == "/api_football_xg3_status":
             if not self._owner_menu_private(chat_id,user_id):
                 return
