@@ -185,7 +185,14 @@ def run(path,generate,settle,agora=None,sessao=None,clock=None):
                 finally:
                     with db:db.execute("UPDATE runs SET state='partial' WHERE day=? AND slot=? AND state='running'",(day,slot))
         if settle:
-            messages.append(_settle(db,now,sessao,clock))
+            settled=_settle(db,now,sessao,clock)
+            messages.append(settled)
+            if settled and settled.startswith("📊 R3 — RESULTADOS EXPERIMENTAIS"):
+                try:
+                    from api_football_r3_comparison_shadow import report as paired_report
+                    messages.append(paired_report(path,clock()))
+                except Exception:
+                    logging.warning("AF_R3_COMPARE_SHADOW | comparação local indisponível")
         return "\n\n".join(x for x in messages if x) or "ℹ️ R3 já reclamado; sem novos pedidos."
 
 def deliver(path,now,send,quote=None):
