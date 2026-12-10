@@ -287,6 +287,7 @@ def collect(r3,archive,path,now=None,clock=None,policy=ORIGINAL):
 
 def _matches(q,r,now,policy=ORIGINAL):
     return (q["version"]==policy.version and q["state"]=="observada" and
+            (q["league"],q["season"]) in policy.leagues and
             (q["fixture"],q["day"],q["league"],q["season"],q["home"],q["away"],q["ko"],q["cutoff"],q["market"])
             ==(r["id"],r["day"],r["liga"],r["season"],r["home"],r["away"],r["ko"],r["captured"],r["market"])
             and policy.start.timestamp()<=q["cutoff"]<=q["observed"]<=now.timestamp()
