@@ -267,4 +267,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#241](https://github.com/Xaviponline/apostas-bot/pull/241) — XG2E/XG3E: expand xG coverage to 20 leagues with separate prospective cohort (merged; CI verde; deploy SUCCESS; recolha real pendente).
 
-- [#242](https://github.com/Xaviponline/apostas-bot/pull/242) — R3: audit calendar coverage gaps and compare frozen R3/W1 forecasts (merged; CI verde; deploy SUCCESS; métricas reais pendentes).
+- [#242](https://github.com/Xaviponline/apostas-bot/pull/242) — R3: audit calendar coverage gaps and compare frozen R3/W1 forecasts (merged; CI verde; deploy SUCCESS; comando e métricas reais confirmados).
