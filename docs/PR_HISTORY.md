@@ -264,3 +264,5 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 - [#239](https://github.com/Xaviponline/apostas-bot/pull/239) — NR1: independent native bookmaker reference prices for R3 (merged; CI verde; deploy SUCCESS; primeira amostra 8/8 referências, todas desatualizadas).
 
 - [#240](https://github.com/Xaviponline/apostas-bot/pull/240) — XG3: prospective xG candidate with matched-goal control (merged; CI verde; deploy SUCCESS; comando validado; captura real pendente).
+
+- [#241](https://github.com/Xaviponline/apostas-bot/pull/241) — XG2E/XG3E: expand xG coverage to 20 leagues with separate prospective cohort (open; CI pendente).
