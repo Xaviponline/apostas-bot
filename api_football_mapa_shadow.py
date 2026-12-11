@@ -209,7 +209,15 @@ def executar_mapa(path,odds,permite,ativar=False,agora=None,sessao=None):
                 result=relatorio_identidade_shadow(odds,permite,agora=now,sessao=sessao,recolher=recolher)
             finally:
                 with db: db.execute("UPDATE runs SET state='failed' WHERE day=? AND state='running'",(dia,))
-            return result+"\n"+_report(db)
+            summary=_report(db)
+            try:
+                from api_football_m1_review_shadow import analyse
+                review=analyse([dict(r) for r in db.execute("SELECT * FROM observations")],now)
+                summary+=f"\n🔎 M1-R (dias anteriores, hora ≤5 min): {len(review['leagues'])} ligas/contextos | {len(review['teams'])} equipas | {len(review['conflicts'])} conflitos."
+                summary+="\nRevisão privada: /api_football_mapa_revisao. Zero pedidos adicionais."
+            except Exception:
+                logging.warning("AF_MAPA_SHADOW | revisão local indisponível")
+            return result+"\n"+summary
     except Exception as exc:
         logging.warning("AF_MAPA_SHADOW | falha tipo=%s",type(exc).__name__)
         return "⚠️ Mapa M1 indisponível ("+type(exc).__name__+"). Registos anteriores preservados; sem alterações oficiais."
