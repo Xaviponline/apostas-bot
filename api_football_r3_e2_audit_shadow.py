@@ -192,7 +192,7 @@ def collect(path,now=None,session=None,clock=None):
                     values=("dados inválidos",0,0,0,0,0,0,0)
                 save(l,s,values)
             else:
-                state="complete"
+                state="complete" if db.execute("SELECT COUNT(*) FROM audit WHERE state='auditada'").fetchone()[0]==len(ROSTER) else "complete com exclusões"
         except _Stop:
             pass
         finally:
