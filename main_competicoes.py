@@ -3109,6 +3109,29 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id,resposta)
             return
 
+        if comando == "/api_football_mapa_revisao":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            parts=argumentos.strip().lower().split()
+            views={"resumo":"resumo","ligas":"leagues","equipas":"teams","conflitos":"conflicts"}
+            if len(parts)>2 or (parts and parts[0] not in views):
+                self.enviar_mensagem(chat_id,"Formato: /api_football_mapa_revisao [resumo|ligas|equipas|conflitos] [página].")
+                return
+            try:
+                page=int(parts[1]) if len(parts)==2 else 1
+                if not 1<=page<=6000:raise ValueError("invalid page")
+            except ValueError:
+                self.enviar_mensagem(chat_id,"Página inválida.")
+                return
+            from api_football_m1_review_shadow import report
+            root=self._h_shadow_path()
+            try:
+                resposta=report(root.with_name("af_mapa_shadow.sqlite3"),views[parts[0]] if parts else "resumo",page) if root else "Volume indisponível."
+            except Exception:
+                resposta="Revisão M1 local indisponível. Sem alterações aos modelos."
+            self.enviar_mensagem(chat_id,resposta)
+            return
+
         if comando == "/api_football_e2_status":
             if not self._owner_menu_private(chat_id,user_id):
                 return
