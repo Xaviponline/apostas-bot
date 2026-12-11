@@ -15,6 +15,7 @@ from pathlib import Path
 from api_football_identidade_shadow import _par_controlado,_contexto_incompativel,categoria
 from api_football_betano_alargado_shadow import _sample,SENIOR
 from api_football_mapa_shadow import _id,_safe_pairs
+from api_football_m1_review_shadow import ConflictIndex
 from api_football_painel_aliases_shadow import _history,_evidence
 from odds_identidade_guard import _normalizar,_instante_iso
 from fonte_api_football_shadow import TZ
@@ -88,7 +89,7 @@ def _historical_leagues(history,now):
     return {k for k,rr in groups.items() if len(rr)>=6 and len({r["day"] for r in rr.values()})>=3
             and sum(r.get("exact")==1 for r in rr.values())>=2}
 
-def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
+def pairs(jogos,fixtures,now,alvo,ids_af,m1path,veto=None):
     _,eligible,_,_,_=_sample(jogos,fixtures,now,alvo,ids_af)
     original={j["event_id"]:(j,i) for j,i in eligible}
     try:
@@ -97,6 +98,11 @@ def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
         history=None
     # Without readable independent M1 history, retain original B2 only.
     if history is None:return original
+    conflicts=ConflictIndex(history)
+    def blocked(j,i):
+        reason=conflicts.reason(j,i)
+        if reason and veto is not None:veto[j['event_id']]=reason
+        return bool(reason)
     safe,_=_safe_pairs(jogos,fixtures,now,alvo,ids_af)
     historical=_historical_leagues(history,now)
     raw_ids=Counter(_id(i.get("fixtureId")) for i in fixtures if isinstance(i,dict))
@@ -136,7 +142,7 @@ def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
             and not _contexto_incompativel(j,i) and _par_controlado(j["casa"],j["fora"]) is not None
             and _par_controlado(j["casa"],j["fora"])==_par_controlado(i.get("participant1Name"),i.get("participant2Name")))
         if not (_scoped(j,i) or historical_exact):continue
-        if _evidence(history,j,i)[1]:continue
+        if blocked(j,i) or _evidence(history,j,i)[1]:continue
         proposals[aid]=(j,i)
     # League ID conflicts from the entire base and proposed batch veto new links.
     la,lo=defaultdict(set),defaultdict(set)
@@ -158,7 +164,7 @@ def pairs(jogos,fixtures,now,alvo,ids_af,m1path):
     for aid,(j,i) in original.items():
         edges=graph.get(aid,[])
         oid=_id(i.get("fixtureId"))
-        if len(edges)==1 and len(reverse[oid])==1:
+        if len(edges)==1 and len(reverse[oid])==1 and not blocked(j,i):
             out[aid]=(j,i)
     for aid,(j,i) in proposals.items():
         lid,tid=j["liga_codigo"],_id(i["tournamentId"])
