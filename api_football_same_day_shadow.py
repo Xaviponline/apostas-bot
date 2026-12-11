@@ -15,7 +15,7 @@ from api_football_forca_shadow import UNIVERSO
 from api_football_identidade_shadow import chave_prioridade, categoria
 from analisador_inteligente import AnalisadorInteligente
 from api_football_weighted_strength import fit as weighted_fit, predict as weighted_predict
-from api_football_r3_coverage import PANEL_CAP,EXTRA_CAP,VERSION as COVERAGE_VERSION,E2_VERSION,policy_for,e2_identity,verified_keys,supported
+from api_football_r3_coverage import PANEL_CAP,EXTRA_CAP,VERSION as COVERAGE_VERSION,E2_VERSION,E2_START,policy_for,e2_identity,verified_keys,supported
 
 MAX_LEAGUES = 30
 MAX_SECONDS = 90
@@ -115,7 +115,8 @@ def report(agora=None, sessao=None, clock=None, capture=None):
         lines.append("🌍 Futuros NS com antecedência suficiente: "+str(sum(categories.values()))+
                      " | universo original "+str(base_count)+" | candidatos de novas ligas "+str(sum(map(len,extra_groups.values()))))
         lines.append("🔎 Cobertura por categoria: "+", ".join(f"{k} {v}" for k,v in sorted(categories.items())))
-        lines.append(f"Fora do universo/candidatos E1/E2: {sum(outside.values())} jogos em {len({(k[0],k[1]) for k in outside})} ligas/épocas.")
+        expansion_label="E1/E2" if day>=E2_START else "E1"
+        lines.append(f"Fora do universo/candidatos {expansion_label}: {sum(outside.values())} jogos em {len({(k[0],k[1]) for k in outside})} ligas/épocas.")
         senior=[(k,n) for k,n in outside.items() if k[4] in {"ESPN candidata","outras sénior/indeterminadas"}]
         for (lid,season,country,name,cat),n in sorted(senior,key=lambda x:(-x[1],x[0]))[:6]:
             lines.append(f"• Candidata a auditoria (não aprovada): AF {lid}/{season} | {country[:25]} / {name[:40]} | {n} jogos")
