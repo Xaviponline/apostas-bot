@@ -174,14 +174,15 @@ def step(r3,path,b2,p2,odds,permite,prioridade,now=None,clock=None,mono=None,ses
                               (r["id"],r["day"],current.timestamp())).rowcount:claimed.append(r)
         if not claimed:return
         def cb(jogos,fixtures,n,a,ids):
-            pairs=eligible_pairs(jogos,fixtures,n,a,ids,Path(r3).parent / "af_mapa_shadow.sqlite3")
+            veto={}
+            pairs=eligible_pairs(jogos,fixtures,n,a,ids,Path(r3).parent / "af_mapa_shadow.sqlite3",veto=veto)
             ctx=getattr(odds,"contexto_operacao",None)
             for r in claimed:
                 pair=pairs.get(r["id"])
                 if not pair or not _same(r,pair[0]):
                     _finish(db,r,"identidade não comprovada")
                     try:
-                        reason,detail=_identity_diagnostic(r,jogos,fixtures,ids,n)
+                        reason,detail=(veto[r["id"]],"evidência histórica incompatível") if r["id"] in veto else _identity_diagnostic(r,jogos,fixtures,ids,n)
                         with db:db.execute("INSERT OR IGNORE INTO identity_diagnostics VALUES(?,?,?,?)",(r["id"],r["day"],reason,detail))
                     except Exception:
                         pass
