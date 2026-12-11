@@ -86,6 +86,9 @@ class ConflictIndex:
 def _valid(r,now):
     try:
         if r["category"] not in SENIOR:return False
+        afcat=categoria({"liga":r["af_lname"],"casa":r["af_hname"],"fora":r["af_aname"]})
+        opcat=categoria({"liga":r["op_lname"],"casa":r["op_hname"],"fora":r["op_aname"]})
+        if afcat not in SENIOR or opcat not in SENIOR:return False
         ids=[_id(r[k]) for k in ("af","op","af_liga","op_liga","af_home","af_away","op_home","op_away")]
         if not all(ids) or ids[4]==ids[5] or ids[6]==ids[7]:return False
         ko=r["af_ko"];opko=_instante_iso(r["op_ko"]);capture=_instante_iso(r["captured"])
@@ -137,7 +140,7 @@ def analyse(rows,now):
     eligible={}
     for k,rr in leagues.items():
         days=len({r["day"] for r in rr})
-        exact=sum(_par(r["af_hname"],r["af_aname"])==_par(r["op_hname"],r["op_aname"]) for r in rr)
+        exact=sum(a is not None and a==b for a,b in ((_par(r["af_hname"],r["af_aname"]),_par(r["op_hname"],r["op_aname"])) for r in rr))
         if len(rr)>=6 and days>=3 and exact>=2:
             eligible[k]=(len(rr),days,exact,sum(r.get("country_equal")==1 for r in rr),rr[-1])
     team_review=[]
@@ -177,10 +180,10 @@ def report(path,view="resumo",page=1,now=None):
         for item in entries[(page-1)*PAGE_SIZE:page*PAGE_SIZE]:
             if view=="leagues":
                 (l,t,cat),(n,d,e,c,r)=item
-                lines.append(f"• AF {l} {_name(r['af_lname'])} ↔ OP {t} {_name(r['op_lname'])}: {n} jogos/{d} dias/{e} exatos | país explícito {c}")
+                lines.append(f"• AF {l} {_name(r['af_lname'])} ↔ OP {t} {_name(r['op_lname'])}: {n} jogos/{d} dias/{e} exatos | país explícito {c} | {cat}")
             elif view=="teams":
                 (l,t,cat,a,o),n,d,an,on=item
-                lines.append(f"• Liga {l}/{t}: AF {a} {an} ↔ OP {o} {on} | {n} jogos/{d} dias")
+                lines.append(f"• Liga {l}/{t}: AF {a} {an} ↔ OP {o} {on} | {n} jogos/{d} dias | {cat}")
             else:
                 label,key,values,n=item
                 lines.append(f"• {label} {key}: {n} alternativas ({values[:100]})")
