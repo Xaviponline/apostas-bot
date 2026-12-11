@@ -17,7 +17,7 @@ from fonte_api_football_shadow import TZ,_pedir,_config,_inteiro
 from api_football_same_day_shadow import report,_future,_unique,MIN_LEAD
 from api_football_motor_shadow import _fixture,_fulltime
 from api_football_forca_shadow import UNIVERSO
-from api_football_r3_coverage import PANEL_CAP,VERSION as COVERAGE_VERSION,eligible_name
+from api_football_r3_coverage import PANEL_CAP,VERSION as COVERAGE_VERSION,policy_for
 from analisador_inteligente import AnalisadorInteligente
 
 SLOTS=(9,10,13,16,19)
@@ -78,7 +78,8 @@ def _freeze(db,day,top,now,slot,clock):
             actual=clock().astimezone(TZ)
             if actual.date()!=day or not _future(j,actual,day):continue
             expanded=j["liga_codigo"] not in UNIVERSO
-            if expanded and (s.get("expanded_league")!=COVERAGE_VERSION or not eligible_name(j)
+            policy=policy_for(j,day) if expanded else None
+            if expanded and (policy is None or s.get("expanded_league")!=policy
                              or not isinstance(s.get("weighted_candidate"),dict)):continue
             p=s.get("probabilidade")
             m=s.get("mercado")
@@ -91,7 +92,7 @@ def _freeze(db,day,top,now,slot,clock):
                  j["timestamp"],actual.timestamp(),j["casa"]+" vs "+j["fora"],j["liga"],m,p,rank))
             saved+=c.rowcount
             if c.rowcount and expanded:
-                db.execute("INSERT INTO coverage_r3 VALUES(?,?,?,?)",(j["event_id"],COVERAGE_VERSION,j["pais"],j["liga"]))
+                db.execute("INSERT INTO coverage_r3 VALUES(?,?,?,?)",(j["event_id"],policy,j["pais"],j["liga"]))
             # Only a genuinely new pregame R3 record can carry a W1 candidate.
             candidate=s.get("weighted_candidate")
             if c.rowcount and candidate is not None:

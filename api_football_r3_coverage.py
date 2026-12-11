@@ -3,11 +3,18 @@ Names below are candidate allowlists, not assumed API league IDs. Each new
 league-season must be verified by the provider's current League metadata.
 """
 from collections import Counter,defaultdict
+from datetime import date
 from odds_identidade_guard import _normalizar
 from fonte_api_football_shadow import _inteiro
 from api_football_identidade_shadow import categoria
 
 VERSION="R3-E1"
+E2_VERSION="R3-E2"
+E2_START=date(2026,12,12)
+# Evidence: #244 real audit on 11 Dec 12:03, 6 and 3 passed respectively.
+# Only these exact audited league-seasons; no implicit approval of new seasons.
+E2_NAMES={(187,2026):("Algeria","Ligue 2"),(887,2026):("Egypt","Second League")}
+E2_ALLOWED={k:tuple(_normalizar(x) for x in v) for k,v in E2_NAMES.items()}
 PANEL_CAP=12
 EXTRA_CAP=12
 MIN_FT=40
@@ -52,7 +59,17 @@ def eligible_name(j):
     return ((_normalizar(j.get("pais")),_normalizar(j.get("liga"))) in ALLOWED
             and categoria(j) in SENIOR)
 
-def verified_keys(raw,groups):
+def e2_identity(j):
+    expected=E2_ALLOWED.get((j.get("liga_codigo"),j.get("season")))
+    return expected is not None and (_normalizar(j.get("pais")),_normalizar(j.get("liga")))==expected
+
+def policy_for(j,day=None):
+    if eligible_name(j):return VERSION
+    if day is not None and day>=E2_START and e2_identity(j) and categoria(j) in SENIOR:
+        return E2_VERSION
+    return None
+
+def verified_keys(raw,groups,day=None):
     """Reject duplicate league IDs and paginated/incomplete metadata."""
     if not isinstance(raw,dict):return set()
     rows=raw.get("response");paging=raw.get("paging")
@@ -70,15 +87,21 @@ def verified_keys(raw,groups):
         lid=_inteiro(league.get("id"))
         if lid is None or ids[lid]!=1 or league.get("type")!="League":continue
         names=(_normalizar(country.get("name")),_normalizar(league.get("name")))
-        if names not in ALLOWED:continue
+        # E1 remains unchanged. E2 requires an exact audited league-season.
         years=Counter(_inteiro(s.get("year")) for s in seasons if isinstance(s,dict))
         for season in seasons:
             if not isinstance(season,dict) or season.get("current") is not True:continue
             year=_inteiro(season.get("year"));key=(lid,year)
             js=groups.get(key,())
             if years[year]!=1 or not js:continue
-            if all(eligible_name(j) and (_normalizar(j["pais"]),_normalizar(j["liga"]))==names for j in js):
-                out.add(key)
+            policy=policy_for(js[0],day)
+            if policy==VERSION and names in ALLOWED:
+                if all(policy_for(j,day)==VERSION and (_normalizar(j["pais"]),_normalizar(j["liga"]))==names for j in js):
+                    out.add(key)
+            elif (policy==E2_VERSION and E2_ALLOWED.get(key)==names
+                  and type(raw.get("results")) is int and raw["results"]==len(rows)):
+                if all(policy_for(j,day)==E2_VERSION and e2_identity(j) for j in js):
+                    out.add(key)
     return out
 
 def supported(j,hist):
