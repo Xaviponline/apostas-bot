@@ -245,6 +245,33 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._xg3_auto_se_devido()
         self._xg2e_auto_se_devido()
         self._xg3e_auto_se_devido()
+        self._e2_audit_auto_se_devido()
+
+    def _e2_audit_auto_se_devido(self):
+        """One low-priority audit, no new model or selection changes."""
+        try:
+            if self._legacy_automatico() or not getattr(self,"owner_id",None) or not getattr(self,"chat_id",None):
+                return
+            if os.getenv("E2_AUDIT_AUTO_ENABLED","1")!="1" or self._af_shadow_ocupado():
+                return
+            now=datetime.now(TZ_PORTUGAL)
+            if not 12<=now.hour<17:
+                return
+            tick=time.monotonic()
+            if tick<getattr(self,"_e2_audit_next_check",0):
+                return
+            self._e2_audit_next_check=tick+120
+            root=self._h_shadow_path()
+            if root is None:
+                return
+            from api_football_recovery_auto_shadow import round_complete
+            from api_football_r3_e2_audit_shadow import DB_NAME,due,collect
+            path=root.with_name(DB_NAME)
+            r3=root.with_name("af_r3_recovery_shadow.sqlite3")
+            if round_complete(r3,now) and due(path,now):
+                self._iniciar_af_shadow(self.owner_id,"Auditoria das seis ligas (E2)",lambda: collect(path))
+        except Exception:
+            logging.warning("AF_R3_E2_AUDIT | auditoria isolada indisponível")
 
     def _xg2e_auto_se_devido(self):
         """Expansion is lower priority, separate archive, no model writes."""
@@ -3079,6 +3106,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
                     resposta=report(root.with_name("af_r3_recovery_shadow.sqlite3"),root.with_name(ARCHIVE),root.with_name(DB_NAME))
             except Exception:
                 resposta="Arquivo xG alargado indisponível. Sem alterações aos modelos."
+            self.enviar_mensagem(chat_id,resposta)
+            return
+
+        if comando == "/api_football_e2_status":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id,"Formato: /api_football_e2_status (sem argumentos).")
+                return
+            from api_football_r3_e2_audit_shadow import DB_NAME,report
+            root=self._h_shadow_path()
+            try:
+                resposta=report(root.with_name(DB_NAME)) if root else "Volume indisponível."
+            except Exception:
+                resposta="Auditoria E2 local indisponível. Sem alterações aos modelos."
             self.enviar_mensagem(chat_id,resposta)
             return
 
