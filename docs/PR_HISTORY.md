@@ -273,4 +273,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#244](https://github.com/Xaviponline/apostas-bot/pull/244) — E2: audit six observed league expansion candidates with existing quota (merged; CI verde; deploy SUCCESS; auditoria real confirmada).
 
-- [#245](https://github.com/Xaviponline/apostas-bot/pull/245) — R3-E2: include two audited league-seasons only in spare capacity (open; CI pendente).
+- [#245](https://github.com/Xaviponline/apostas-bot/pull/245) — R3-E2: include two audited league-seasons only in spare capacity (merged; CI verde; deploy pendente).
