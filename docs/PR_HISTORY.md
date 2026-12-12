@@ -277,4 +277,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#246](https://github.com/Xaviponline/apostas-bot/pull/246) — M1-R: strict prior evidence review and uniform R4 identity conflict veto (merged; CI verde; deploy SUCCESS; revisão real pendente).
 
-- [#247](https://github.com/Xaviponline/apostas-bot/pull/247) — RC1: immutable future fit and independently captured paired validation (merged; CI verde; deploy pendente).
+- [#247](https://github.com/Xaviponline/apostas-bot/pull/247) — RC1: immutable future fit and independently captured paired validation (merged; CI verde; deploy SUCCESS; execução futura pendente).
