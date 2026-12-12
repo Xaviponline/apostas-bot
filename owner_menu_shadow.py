@@ -91,8 +91,8 @@ def render(root,action,now=None):
     root=Path(root);day=now.date().isoformat()
     r3=root/"af_r3_recovery_shadow.sqlite3";r4=root/"af_r4_quotes_shadow.sqlite3"
     if action=="calibration":
-        from api_football_r3_calibration_readiness import report
-        return report(r3,now)
+        from api_football_r3_calibration_shadow import DB_NAME,report
+        return report(r3,root/DB_NAME,now)
     if action=="comparison":
         from api_football_r3_comparison_shadow import report
         return report(r3,now)
