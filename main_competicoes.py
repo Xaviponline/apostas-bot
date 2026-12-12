@@ -246,6 +246,33 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
         self._xg2e_auto_se_devido()
         self._xg3e_auto_se_devido()
         self._e2_audit_auto_se_devido()
+        self._rc1_auto_se_devido()
+
+    def _rc1_auto_se_devido(self):
+        """Fixed future RC1 windows; local only, no source changes."""
+        try:
+            if self._legacy_automatico() or not getattr(self,"owner_id",None) or not getattr(self,"chat_id",None):
+                return
+            if os.getenv("RC1_AUTO_ENABLED","1")!="1" or self._af_shadow_ocupado():
+                return
+            now=datetime.now(TZ_PORTUGAL)
+            from api_football_r3_calibration_readiness import FIT_START,VALID_END
+            if not FIT_START<=now<VALID_END:
+                return
+            tick=time.monotonic()
+            if tick<getattr(self,"_rc1_next_check",0):
+                return
+            self._rc1_next_check=tick+120
+            root=self._h_shadow_path()
+            if root is None:
+                return
+            from api_football_r3_calibration_shadow import DB_NAME,due,collect
+            r3=root.with_name("af_r3_recovery_shadow.sqlite3")
+            path=root.with_name(DB_NAME)
+            if due(r3,path,now):
+                self._iniciar_af_shadow(self.owner_id,"Calibração prospetiva (RC1)",lambda: collect(r3,path))
+        except Exception:
+            logging.warning("AF_RC1_SHADOW | calibração isolada indisponível")
 
     def _e2_audit_auto_se_devido(self):
         """One low-priority audit, no new model or selection changes."""
