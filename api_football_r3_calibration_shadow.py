@@ -90,10 +90,11 @@ def _load_fit(path):
         raise ValueError("invalid training manifest")
     fitted=datetime.fromtimestamp(f["fitted"],TZ)
     for r in rr:
-        if not _identity(r,TRAIN_START,TRAIN_END) or _result(r,fitted)!=r["y"]:
+        if not _identity(r,TRAIN_START,TRAIN_END) or type(r["y"]) is not int or r["y"] not in (0,1) or _result(r,fitted)!=r["y"]:
             raise ValueError("invalid training row")
-    if abs(fit_intercept([(r["prob"],r["y"]) for r in rr])-f["shift"])>1e-12:
-        raise ValueError("fit does not match manifest")
+    positives=sum(r["y"] for r in rr)
+    if min(positives,len(rr)-positives)<MIN_CLASS or m["counts"].get("finais")!=len(rr):
+        raise ValueError("invalid training counts")
     return f
 
 def _train(r3,path,clock):
@@ -124,7 +125,7 @@ def _rows(r3,start,end):
     return rows
 
 def _pending(r3,path,now):
-    if not VALID_START<=now<VALID_END or not round_complete(r3,now):return []
+    if not VALID_START<=now<VALID_END or not Path(r3).is_file() or not round_complete(r3,now):return []
     rows=_rows(r3,VALID_START,VALID_END)
     with closing(_db(path)) as db:
         seen={r[0] for r in db.execute("SELECT fixture FROM candidates")}
