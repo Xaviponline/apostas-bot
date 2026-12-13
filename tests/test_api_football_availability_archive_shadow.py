@@ -8,7 +8,7 @@ from unittest.mock import Mock,patch
 from fonte_api_football_shadow import TZ
 from api_football_recovery_auto_shadow import _connect
 from api_football_availability_archive_shadow import (
-    DB_NAME,MAX_CALLS,_db,_xi_data,collect,due,report)
+    DB_NAME,MAX_CALLS,_db,_xi_data,_xi_summary,collect,due,report)
 from backups_locais import CopiasSeguranca
 from main_competicoes import BotPremiumDiarioCompeticoes
 
@@ -100,6 +100,47 @@ class AV2Tests(unittest.TestCase):
                            [(NOW.date().isoformat(),NOW.timestamp(),"/fixtures")]*MAX_CALLS)
         self.assertFalse(due(self.r3,self.path,NOW+timedelta(minutes=30)))
         self.assertIn("sem observação 1",report(self.path))
+
+    @patch.dict("os.environ",{"API_FOOTBALL_KEY":"fake"})
+    @patch("api_football_availability_archive_shadow._pedir")
+    def test_diagnostics_missing_and_unverified_without_extra_requests(self,pedir):
+        def fake(session,path,key,params=None):
+            if path=="/fixtures":
+                item=fixture()
+                item["lineups"]=[]
+                if clock[0]!=NOW:
+                    item["teams"]["away"]["id"]=99
+                return response([item]),None
+            return self.fake(session,path,key,params)
+        clock=[NOW]
+        pedir.side_effect=fake
+        first=collect(self.r3,self.path,NOW,Mock(),lambda:clock[0])
+        self.assertIn("não observados: 1",first)
+        self.assertIn("T-60.0..60.0 min",first)
+        self.assertEqual(pedir.call_count,4)
+        clock[0]=NOW+timedelta(minutes=30)
+        second=collect(self.r3,self.path,clock[0],Mock(),lambda:clock[0])
+        self.assertIn("não verificado: 1",second)
+        self.assertIn("sem hora XI verificada",second)
+        self.assertEqual(pedir.call_count,6)
+        before=self.path.read_bytes()
+        status=report(self.path)
+        self.assertIn("não observados: 1",status)
+        self.assertIn("não verificado: 1",status)
+        self.assertEqual(before,self.path.read_bytes())
+        self.assertEqual(pedir.call_count,6)
+
+    def test_summary_separates_windows(self):
+        rows=[dict(window="early",xi_state="incompletos",ko=KO,xi_time=KO-3600),
+              dict(window="early",xi_state="inválidos",ko=KO,xi_time=KO-3300),
+              dict(window="late",xi_state="não verificado",ko=KO,xi_time=None)]
+        lines=_xi_summary(rows)
+        self.assertEqual(len(lines),2)
+        self.assertIn("incompletos: 1",lines[0])
+        self.assertIn("inválidos: 1",lines[0])
+        self.assertIn("T-55.0..60.0 min",lines[0])
+        self.assertIn("hora verificada 0/1",lines[1])
+        self.assertEqual(_xi_summary([]),[])
 
     def test_actual_cutoff_and_mismatch(self):
         self.assertEqual(_xi_data(fixture(),ROW,NOW.timestamp(),"early")[0],"dois XI observados")
