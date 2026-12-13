@@ -127,6 +127,23 @@ def _inj_data(values,row,observed,w):
     return state,data,_digest(selected)
 
 
+def _xi_summary(rows):
+    """Describe stored evidence, not the cause of an absent lineup."""
+    lines=[]
+    for w,lo,hi in WINDOWS:
+        group=[r for r in rows if r["window"]==w]
+        if not group:
+            continue
+        states=Counter(r["xi_state"] for r in group)
+        state_text=", ".join(f"{state}: {n}" for state,n in sorted(states.items()))
+        leads=[(r["ko"]-r["xi_time"])/60 for r in group
+               if r["xi_time"] is not None]
+        timing=(f"T-{min(leads):.1f}..{max(leads):.1f} min"
+                if leads else "sem hora XI verificada")
+        lines.append(f"T-{hi//60}..{lo//60}: {state_text} | {timing} | hora verificada {len(leads)}/{len(group)}")
+    return lines
+
+
 def collect(r3,path,now=None,session=None,clock=None):
     clock=clock or (lambda:datetime.now(TZ))
     now=(now or clock()).astimezone(TZ)
@@ -224,6 +241,7 @@ def collect(r3,path,now=None,session=None,clock=None):
         eligible={r["id"] for r,w in verified}
         injury_ids={r["id"] for r,w in injury_targets}
         complete=0
+        round_rows=[]
         for r,w in claimed:
             if r["id"] in eligible:
                 xs,xd,xh=_xi_data(details[r["id"]],r,xi_time,w)
@@ -235,6 +253,8 @@ def collect(r3,path,now=None,session=None,clock=None):
             if ih is None and ind is not None:
                 ins,ind="evidência inválida",None
             complete+=int(xd is not None)
+            round_rows.append(dict(window=w,xi_state=xs,ko=r["ko"],
+                                   xi_time=xi_time if r["id"] in eligible else None))
             with db:
                 db.execute("INSERT OR IGNORE INTO observations VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                            (r["id"],w,day,r["liga"],r["season"],r["home"],r["away"],r["ko"],r["captured"],VERSION,
@@ -242,7 +262,10 @@ def collect(r3,path,now=None,session=None,clock=None):
                             xs,ins,_canonical(xd) if xd is not None else None,
                             _canonical(ind) if ind is not None else None,xh,ih))
         n=db.execute("SELECT count(*) FROM calls WHERE day=?",(day,)).fetchone()[0]
-        return title+f"\nObservações {len(claimed)} | XI bilaterais {complete}\nPedidos hoje {n}/{MAX_CALLS}\nSem ajuste do modelo."
+        return "\n".join([title,f"Observações {len(claimed)} | XI bilaterais {complete}",
+                          f"Pedidos hoje {n}/{MAX_CALLS}",*_xi_summary(round_rows),
+                          "Não observados não prova indisponibilidade; não verificado tem causa indeterminada.",
+                          "Sem ajuste do modelo."])
 
 
 def report(path):
@@ -270,5 +293,7 @@ def report(path):
         day=db.execute("SELECT day,count(*) FROM calls GROUP BY day ORDER BY day DESC LIMIT 1").fetchone()
         if day:
             lines.append(f"Último dia com pedidos {day[0]}: {day[1]}/{MAX_CALLS}")
+            lines.extend(_xi_summary([r for r in rows if r["day"]==day[0]]))
+        lines.append("Não observados não prova indisponibilidade; não verificado tem causa indeterminada.")
         lines.append("Dados ausentes não significam zero lesões. Consulta local; sem previsões ou odds.")
         return "\n".join(lines)
