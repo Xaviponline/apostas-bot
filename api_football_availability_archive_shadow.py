@@ -20,7 +20,10 @@ from api_football_availability_shadow import _coverage,_identity,_lineup,_injuri
 DB_NAME="af_av2_shadow.sqlite3"
 VERSION="AV2-v1"
 START=datetime(2026,12,9,tzinfo=TZ)
-WINDOWS=(("early",45*60,75*60),("late",15*60,40*60))
+# Prospective timing pilot. Existing "late" records retain original meaning.
+LATE25_START=datetime(2026,12,15,tzinfo=TZ)
+WINDOWS=(("early",45*60,75*60),("late",15*60,40*60),("late25",15*60,25*60))
+LATE_WINDOWS={"late","late25"}
 MAX_CALLS=24
 MAX_BATCH=6
 RESERVE=100
@@ -59,7 +62,9 @@ def _db(path,write=False):
 
 def _window(row,t):
     delta=row["ko"]-t
-    return next((name for name,lo,hi in WINDOWS if lo<=delta<=hi),None)
+    late="late25" if row["ko"]>=LATE25_START.timestamp() else "late"
+    return next((name for name,lo,hi in WINDOWS
+                 if name in ("early",late) and lo<=delta<=hi),None)
 
 
 def _targets(r3,path,now):
@@ -76,11 +81,14 @@ def _targets(r3,path,now):
         with closing(_db(path)) as db:
             if db.execute("SELECT count(*) FROM calls WHERE day=?",(day,)).fetchone()[0]>=MAX_CALLS:
                 return []
-            claimed={(r["fixture"],r["window"]) for r in db.execute("SELECT fixture,window FROM claims WHERE day=?",(day,))}
+            # Guard across days too: a rescheduled fixture cannot receive
+            # both historical and new late-window claims.
+            claimed={(r["fixture"],r["window"]) for r in db.execute("SELECT fixture,window FROM claims")}
     out=[]
     for row in rows:
         w=_window(row,now.timestamp())
-        if w is not None and (row["id"],w) not in claimed:
+        if (w is not None and (row["id"],w) not in claimed
+                and not (w in LATE_WINDOWS and any((row["id"],v) in claimed for v in LATE_WINDOWS))):
             out.append((row,w))
     return out[:MAX_BATCH]
 
@@ -156,10 +164,15 @@ def collect(r3,path,now=None,session=None,clock=None):
     session=session or requests.Session()
     with closing(_db(path,True)) as db:
         with db:
+            db.execute("BEGIN IMMEDIATE")
             claimed=[]
             for row,w in targets:
                 t=clock().astimezone(TZ)
                 if t.date().isoformat()==day and _window(row,t.timestamp())==w:
+                    if w in LATE_WINDOWS and db.execute(
+                            "SELECT 1 FROM claims WHERE fixture=? AND window IN ('late','late25')",
+                            (row["id"],)).fetchone():
+                        continue
                     if db.execute("INSERT OR IGNORE INTO claims VALUES(?,?,?,?)",
                                   (row["id"],w,day,t.timestamp())).rowcount:
                         claimed.append((row,w))
@@ -288,8 +301,27 @@ def report(path):
                 if r["inj_json"] is not None:
                     players={p for _,ps in json.loads(r["xi_json"]) for p in ps}
                     conflicts+=sum(p in players and k=="Missing Fixture" for _,p,k in json.loads(r["inj_json"]))
-        both=[v for v in pairs.values() if len(v)==2]
-        lines.append(f"XI completos nas duas janelas {len(both)} | XI diferentes {sum(v['early']!=v['late'] for v in both)} | conflitos titular/ausência {conflicts}")
+        both=[v for v in pairs.values() if set(v) in ({"early","late"},{"early","late25"})]
+        different=sum(v["early"]!=v.get("late",v.get("late25")) for v in both)
+        lines.append(f"XI completos nas duas janelas {len(both)} | XI diferentes {different} | conflitos titular/ausência {conflicts}")
+        lines.append("Desde 15/12: segunda janela T-25..15, sem nova tentativa adicional.")
+        # Same fixture, exact identity and verified receipt in both windows.
+        # Missing/unverified observations are not negative lineup evidence.
+        by_fixture={}
+        for r in rows:
+            by_fixture.setdefault(r["fixture"],{})[r["window"]]=r
+        for late in ("late","late25"):
+            paired=Counter()
+            for group in by_fixture.values():
+                if set(group)!={"early",late}:continue
+                a,b=group["early"],group[late]
+                if any(a[k]!=b[k] for k in ("day","league","season","home","away","ko","r3_captured")):continue
+                if any(r["xi_time"] is None or r["xi_state"] not in
+                       ("dois XI observados","não observados","incompletos","inválidos") for r in (a,b)):continue
+                paired[(a["xi_json"] is not None,b["xi_json"] is not None)]+=1
+            label="T-40..15" if late=="late" else "T-25..15"
+            lines.append(f"Pares verificados {label}: {sum(paired.values())} | ambos {paired[True,True]} | só cedo {paired[True,False]} | só tarde {paired[False,True]} | nenhum {paired[False,False]}")
+        lines.append("Comparação descritiva; dias/jogos diferentes, sem inferência causal.")
         day=db.execute("SELECT day,count(*) FROM calls GROUP BY day ORDER BY day DESC LIMIT 1").fetchone()
         if day:
             lines.append(f"Último dia com pedidos {day[0]}: {day[1]}/{MAX_CALLS}")
