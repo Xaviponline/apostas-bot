@@ -8,7 +8,7 @@ from unittest.mock import Mock,patch
 from fonte_api_football_shadow import TZ
 from api_football_recovery_auto_shadow import _connect
 from api_football_availability_archive_shadow import (
-    DB_NAME,MAX_CALLS,_db,_xi_data,_xi_summary,collect,due,report)
+    DB_NAME,MAX_CALLS,LATE25_START,_db,_window,_xi_data,_xi_summary,collect,due,report)
 from backups_locais import CopiasSeguranca
 from main_competicoes import BotPremiumDiarioCompeticoes
 
@@ -141,6 +141,58 @@ class AV2Tests(unittest.TestCase):
         self.assertIn("T-55.0..60.0 min",lines[0])
         self.assertIn("hora verificada 0/1",lines[1])
         self.assertEqual(_xi_summary([]),[])
+
+    def test_late25_cutover_and_boundaries(self):
+        old=ROW
+        self.assertEqual(_window(old,KO-40*60),"late")
+        new=dict(ROW,ko=int(LATE25_START.timestamp())+12*3600)
+        ko=new["ko"]
+        self.assertEqual(_window(new,ko-75*60),"early")
+        self.assertIsNone(_window(new,ko-40*60))
+        self.assertIsNone(_window(new,ko-25*60-1))
+        self.assertEqual(_window(new,ko-25*60),"late25")
+        self.assertEqual(_window(new,ko-15*60),"late25")
+        self.assertIsNone(_window(new,ko-15*60+1))
+
+    @patch.dict("os.environ",{"API_FOOTBALL_KEY":"fake"})
+    @patch("api_football_availability_archive_shadow._pedir")
+    def test_new_window_no_duplicate_or_extra_requests(self,pedir):
+        ko=int(LATE25_START.timestamp())+12*3600
+        early=datetime.fromtimestamp(ko-3600,TZ)
+        late=datetime.fromtimestamp(ko-25*60,TZ)
+        with closing(_connect(self.r3,True)) as db,db:
+            db.execute("UPDATE predictions SET day=?,ko=?,captured=? WHERE id=123",
+                       (early.date().isoformat(),ko,early.timestamp()-3600))
+        def fake(session,path,key,params=None):
+            if path=="/fixtures":
+                item=fixture()
+                item["fixture"]["date"]=datetime.fromtimestamp(ko,TZ).isoformat()
+                return response([item]),None
+            if path=="/injuries":
+                item=injury()
+                item["fixture"]["timestamp"]=ko
+                return response([item]),None
+            return self.fake(session,path,key,params)
+        pedir.side_effect=fake
+        self.assertIn("XI bilaterais 1",collect(self.r3,self.path,early,Mock(),lambda:early))
+        self.assertFalse(due(self.r3,self.path,datetime.fromtimestamp(ko-40*60,TZ)))
+        self.assertTrue(due(self.r3,self.path,late))
+        self.assertIn("XI bilaterais 1",collect(self.r3,self.path,late,Mock(),lambda:late))
+        self.assertEqual(pedir.call_count,7)
+        self.assertFalse(due(self.r3,self.path,late))
+        self.assertIn("Pares verificados T-25..15: 1 | ambos 1",report(self.path))
+        with closing(_db(self.path)) as db:
+            self.assertEqual({r[0] for r in db.execute("SELECT window FROM claims")},{"early","late25"})
+
+    def test_existing_late_claim_blocks_new_late(self):
+        ko=int(LATE25_START.timestamp())+12*3600
+        late=datetime.fromtimestamp(ko-25*60,TZ)
+        with closing(_connect(self.r3,True)) as db,db:
+            db.execute("UPDATE predictions SET day=?,ko=?,captured=? WHERE id=123",
+                       (late.date().isoformat(),ko,late.timestamp()-3600))
+        with closing(_db(self.path,True)) as db,db:
+            db.execute("INSERT INTO claims VALUES(?,?,?,?)",(123,"late",NOW.date().isoformat(),NOW.timestamp()))
+        self.assertFalse(due(self.r3,self.path,late))
 
     def test_actual_cutoff_and_mismatch(self):
         self.assertEqual(_xi_data(fixture(),ROW,NOW.timestamp(),"early")[0],"dois XI observados")
