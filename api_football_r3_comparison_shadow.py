@@ -26,8 +26,8 @@ def _pairs(items):
         out[k]=v
     return out
 
-def _classify(row,now):
-    """Report observable reasons, never infer why an absent W1 was not saved."""
+def _r3_outcome(row,now):
+    """Validate frozen R3 separately; missing W1 must not exclude R3 audit."""
     if row["state"]!="settled":
         return "não liquidada",None
     if row["market"] not in MARKETS or not _prob(row["prob"]):
@@ -40,6 +40,14 @@ def _classify(row,now):
     y=_result(row,now)
     if y is None:
         return "resultado inválido/não verificável",None
+    return "R3 válido", (row["prob"],y)
+
+def _classify(row,now):
+    """Report observable reasons, never infer why an absent W1 was not saved."""
+    reason,base=_r3_outcome(row,now)
+    if base is None:
+        return reason,None
+    p,y=base
     if row["w_version"] is None:
         return "sem registo W1",None
     if row["w_version"]!="W1":
@@ -57,7 +65,6 @@ def _classify(row,now):
     w=values[row["market"]]
     if not _prob(w):
         return "probabilidade W1 inválida",None
-    p=row["prob"]
     return "par válido",((p,w,(p+w)/2),y)
 
 def _valid(row,now):
@@ -70,6 +77,61 @@ def _metrics(rows):
     gap=[sum(p[i]-y for p,y in rows)/n*100 for i in range(3)]
     return b,ll,gap
 
+def _selection_diagnostic(rows,now):
+    """Fixed descriptive strata, no fit, no re-ranking, no odds.
+    Rank includes original/expansion priority; not a pure probability order.
+    """
+    ranks=[("1–4",1,4),("5–8",5,8),("9–12",9,12)]
+    bands=[("<50%",0,.5),("50–<60%",.5,.6),("60–<70%",.6,.7),
+           ("70–<80%",.7,.8),("≥80%",.8,1.000001)]
+    valid=[];invalid=0
+    for row in rows:
+        if row["state"]!="settled":
+            continue
+        try:
+            _,base=_r3_outcome(row,now)
+            if base is None or type(row["rank"]) is not int or not 1<=row["rank"]<=12:
+                invalid+=1
+                continue
+            valid.append((row,*base))
+        except (ValueError,TypeError,OverflowError,OSError):
+            invalid+=1
+    lines=["🔍 R3 — DIAGNÓSTICO DA SELEÇÃO (14 dias)",
+           f"R3 válidas {len(valid)} | inválidas {invalid} | inclui R3 sem W1.",
+           "Referência constante 50%: Brier 0.250 | LL 0.693; não é modelo de mercado."]
+    def summarize(label,group):
+        n=len(group)
+        if not n:return f"• {label}: n=0"
+        p=sum(p for _,p,y in group)/n
+        rate=sum(y for _,p,y in group)/n
+        b=sum((p-y)**2 for _,p,y in group)/n
+        ll=-sum(log(max(1e-12,p if y else 1-p)) for _,p,y in group)/n
+        return (f"• {label}: n={n}, P {p:.1%}, real {rate:.1%}, "
+                f"gap {(p-rate)*100:+.1f}pp, B {b:.3f}, LL {ll:.3f}")
+    lines.append(summarize("Total",valid))
+    lines.append("Ranking congelado (prioridade de universo também influencia):")
+    lines.extend(summarize(label,[v for v in valid if lo<=v[0]["rank"]<=hi])
+                 for label,lo,hi in ranks)
+    lines.append("Faixas fixas de probabilidade R3:")
+    lines.extend(summarize(label,[v for v in valid if lo<=v[1]<hi])
+                 for label,lo,hi in bands)
+    # W1 paired comparison by rank, without imputing missing companions.
+    if valid and "w_version" in valid[0][0].keys():
+        for label,lo,hi in ranks:
+            group=[v for v in valid if lo<=v[0]["rank"]<=hi]
+            paired=[]
+            for row,_,_ in group:
+                try:
+                    v=_valid(row,now)
+                    if v is not None:paired.append(v)
+                except (ValueError,TypeError,OverflowError,OSError):
+                    pass
+            if paired:
+                b,_,gap=_metrics(paired)
+                lines.append(f"• Par {label}: {len(paired)}/{len(group)} | B R3/W1 {b[0]:.3f}/{b[1]:.3f} | gap {gap[0]:+.1f}/{gap[1]:+.1f}pp")
+    lines.append("Descritivo, amostras pequenas; sem jogos rejeitados não identifica efeito causal da seleção.")
+    return lines
+
 def report(path,now=None):
     now=(now or datetime.now(TZ)).astimezone(TZ)
     end=now.date()
@@ -81,7 +143,9 @@ def report(path,now=None):
         return "\n".join(lines+["Ainda sem registos. Zero pedidos."])
     with closing(_connect(path)) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='weighted_w1' AND type='table'").fetchone():
-            return "\n".join(lines+["W1 ainda sem arquivo. Zero pedidos."])
+            rows=db.execute("SELECT * FROM predictions WHERE day>=? AND day<? ORDER BY day,id",
+                            (start.isoformat(),end.isoformat())).fetchall()
+            return "\n".join(lines+["W1 ainda sem arquivo. Zero pedidos."]+_selection_diagnostic(rows,now))
         rows=db.execute("""SELECT p.*,w.version AS w_version,w.captured AS w_capture,w.probs AS w_probs
             FROM predictions p LEFT JOIN weighted_w1 w ON p.id=w.id
             WHERE p.day>=? AND p.day<? ORDER BY p.day,p.id""",(start.isoformat(),end.isoformat())).fetchall()
@@ -121,5 +185,6 @@ def report(path,now=None):
             lines.append(f"Ontem {yesterday}: {len(last)} pares | Brier "+fmt(_metrics(last)[0]))
         for m,g in sorted(by_market.items(),key=lambda x:(-len(x[1]),x[0]))[:6]:
             lines.append(f"• {m}: n={len(g)} | Brier {fmt(_metrics(g)[0])}")
+    lines.extend(_selection_diagnostic(rows,now))
     lines.append("Não escolher modelos por esta amostra. Sem promoção, ROI ou CLV. Zero pedidos.")
     return "\n".join(lines)
