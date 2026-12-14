@@ -280,3 +280,5 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 - [#247](https://github.com/Xaviponline/apostas-bot/pull/247) — RC1: immutable future fit and independently captured paired validation (merged; CI verde; deploy SUCCESS; execução futura pendente).
 
 - [#248](https://github.com/Xaviponline/apostas-bot/pull/248) — AV2: expose lineup rejection states and verified capture timing (merged; CI verde; ambos deploys SUCCESS após repetição por falha registry).
+
+- [#249](https://github.com/Xaviponline/apostas-bot/pull/249) — AV2: prospective later lineup collection without extra attempts (aberta; CI/deploy pendentes).
