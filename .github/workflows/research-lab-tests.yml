@@ -59,4 +59,5 @@ jobs:
           "$RUNNER_TEMP/pb1/bin/python" -m pip check
           "$RUNNER_TEMP/pb1/bin/python" -m pip freeze
       - name: Synthetic PB1 smoke without provider calls
-        run: "$RUNNER_TEMP/pb1/bin/python" -m research_lab.pb1_smoke
+        run: |
+          "$RUNNER_TEMP/pb1/bin/python" -m research_lab.pb1_smoke
