@@ -283,4 +283,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#249](https://github.com/Xaviponline/apostas-bot/pull/249) — AV2: prospective later lineup collection without extra attempts (merged; CI verde; ambos deploys SUCCESS).
 
-- [#250](https://github.com/Xaviponline/apostas-bot/pull/250) — R3: read-only selection and calibration diagnostic (merged; CI verde; deploy por confirmar).
+- [#250](https://github.com/Xaviponline/apostas-bot/pull/250) — R3: read-only selection and calibration diagnostic (merged; CI verde; ambos deploys SUCCESS).
