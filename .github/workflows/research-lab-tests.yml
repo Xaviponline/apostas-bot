@@ -34,3 +34,29 @@ jobs:
         run: python -m pip check
       - name: Run Research Lab tests
         run: python -m unittest discover -s research_lab/tests -p 'test_*.py' -v
+
+  pb1-smoke:
+    if: github.event_name == 'pull_request' && github.head_ref == 'pb-reference-pilot-251'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned PB1 in isolated temporary venv
+        run: |
+          python -m venv "$RUNNER_TEMP/pb1"
+          "$RUNNER_TEMP/pb1/bin/python" -m pip install --only-binary=:all: -r requirements-pb1.txt
+          "$RUNNER_TEMP/pb1/bin/python" -m pip check
+          "$RUNNER_TEMP/pb1/bin/python" -m pip freeze
+      - name: Synthetic PB1 smoke without provider calls
+        run: "$RUNNER_TEMP/pb1/bin/python" -m research_lab.pb1_smoke
