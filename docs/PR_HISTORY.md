@@ -287,3 +287,4 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 
 - [#251](https://github.com/Xaviponline/apostas-bot/pull/251) — PB1: isolated Penaltyblog technical pilot (aberta, não merge/deploy; CI por confirmar).
 - [#251, continuação](https://github.com/Xaviponline/apostas-bot/commit/d79730add6eb8a7fd1d1526e9b3be3b4b96b386c) — 15-12: OWNER confirmou erro YAML; corrigido escalar run do smoke PB1 na branch experimental; parsing local do fragmento OK, CI novo pendente de confirmação. PR continua aberta, sem merge/deploy.
+- [#251, continuação 16-12](https://github.com/Xaviponline/apostas-bot/commit/b4ea31a047da52d8bf57f275a24b904fd534af21) — testes bot/lab verdes; PB1 falhou instalação socks sem wheel; exceção limitada ao sdist PyPI fixo com SHA256, novo CI por confirmar, sem merge/deploy.
