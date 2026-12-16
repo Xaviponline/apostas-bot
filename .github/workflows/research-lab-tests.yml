@@ -55,7 +55,8 @@ jobs:
       - name: Install pinned PB1 in isolated temporary venv
         run: |
           python -m venv "$RUNNER_TEMP/pb1"
-          "$RUNNER_TEMP/pb1/bin/python" -m pip install --only-binary=:all: -r requirements-pb1.txt
+          # Only socks has no wheel. Pin its published source artifact and hash.
+          "$RUNNER_TEMP/pb1/bin/python" -m pip install --only-binary=:all: --no-binary=socks -r requirements-pb1.txt 'socks @ https://files.pythonhosted.org/packages/3b/a3/2192084c11c90df6947635a06181f5c1f9df94ae71be1808f4df91579640/socks-0.tar.gz#sha256=727e9b4620730601c0360a00c7f4ae26295146c0a91af173bd155cc991edf765'
           "$RUNNER_TEMP/pb1/bin/python" -m pip check
           "$RUNNER_TEMP/pb1/bin/python" -m pip freeze
       - name: Synthetic PB1 smoke without provider calls
