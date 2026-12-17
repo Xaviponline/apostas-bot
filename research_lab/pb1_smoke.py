@@ -33,6 +33,61 @@ def target(**kw):
     return d
 
 class PB1Smoke(unittest.TestCase):
+    def test_00_dixon_coles_optimizer_diagnostic(self):
+        # Diagnostic only: fixed original history, no change to adapter or gate.
+        from penaltyblog.models import DixonColesGoalModel
+        rows=training_rows(history(),CUT,39,2026)
+        gh=np.asarray([r[4] for r in rows],dtype=int)
+        ga=np.asarray([r[5] for r in rows],dtype=int)
+        home=np.asarray([str(r[1]) for r in rows])
+        away=np.asarray([str(r[2]) for r in rows])
+        w=np.asarray([r[-1] for r in rows])
+        options={"maxiter":1000,"ftol":1e-9}
+        probe=DixonColesGoalModel(gh,ga,home,away,weights=w)
+        # Private upstream methods used ONLY to diagnose the pinned version.
+        x=np.asarray(probe._params,dtype=float).copy()
+        analytic=np.asarray(probe._gradient(x),dtype=float)
+        step=1e-5
+        central=np.asarray([(probe._loss_function(x+step*e)-
+                             probe._loss_function(x-step*e))/(2*step)
+                            for e in np.eye(len(x))])
+        self.assertTrue(np.isfinite(analytic).all() and np.isfinite(central).all())
+        print("PB1 DC initial analytic gradient:",analytic.tolist(),flush=True)
+        print("PB1 DC initial central gradient:",central.tolist(),flush=True)
+        print("PB1 DC gradient max abs difference:",
+              float(np.max(np.abs(analytic-central))),flush=True)
+        for use_gradient in (True,False):
+            model=DixonColesGoalModel(gh,ga,home,away,weights=w)
+            label="analytic" if use_gradient else "numeric"
+            try:
+                model.fit(use_gradient=use_gradient,minimizer_options=options.copy())
+            except ValueError as exc:
+                result=model._res
+                print("PB1 DC",label,"FAILED",str(exc),
+                      "iterations",getattr(result,"nit",None),
+                      "objective",getattr(result,"fun",None),flush=True)
+                continue
+            result=model._res
+            self.assertTrue(model.fitted and result.success)
+            self.assertTrue(np.isfinite(model.params_array).all())
+            self.assertTrue(np.isfinite(model.loglikelihood))
+            masses=[]; invalid=0
+            for h in model.teams:
+                for a in model.teams:
+                    if h==a:continue
+                    grid=np.asarray(model.predict(str(h),str(a),max_goals=20,
+                                                  normalize=False).grid,dtype=float)
+                    mass=float(grid.sum())
+                    masses.append(mass)
+                    if (grid.shape!=(20,20) or not np.isfinite(grid).all()
+                            or (grid<0).any() or not 1-1e-6<=mass<=1+1e-9):
+                        invalid+=1
+            print("PB1 DC",label,"CONVERGED","iterations",result.nit,
+                  "objective",float(result.fun),"grids",len(masses),
+                  "invalid grids",invalid,"mass min/max",min(masses),max(masses),
+                  flush=True)
+        # Original end-to-end smoke below is unchanged and remains mandatory.
+
     def test_temporal_and_identity_guards(self):
         rows=history()
         future=dict(rows[0],event_id=1000,timestamp=(CUT+timedelta(hours=1)).timestamp())
