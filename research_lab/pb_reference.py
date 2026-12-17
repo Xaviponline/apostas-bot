@@ -95,13 +95,19 @@ def fit(hist, cutoff, league, season):
     models = {}
     for label, cls in zip(MODELS, (PoissonGoalsModel, DixonColesGoalModel)):
         m = cls(gh, ga, home, away, weights=w)
-        m.fit(use_gradient=True, minimizer_options={"maxiter":1000,"ftol":1e-9})
+        # Pinned upstream DC analytical gradient omits derivatives of log(tau).
+        # Numerical gradient was validated on the unchanged PB1 synthetic history.
+        # Keep identical objective, iteration limit, tolerance and fail-closed checks.
+        m.fit(use_gradient=(label=="PB-Poisson"),
+              minimizer_options={"maxiter":1000,"ftol":1e-9})
         # Pinned upstream raises on optimizer failure. Additionally validate.
         if not m.fitted or not isfinite(m.loglikelihood) or not np.isfinite(m.params_array).all():
             raise ValueError("unusable fit")
         models[label] = m
     manifest = json.dumps({"league":league,"season":season,"cutoff":cutoff.isoformat(),
-        "rows":rows,"version":PB_VERSION,"half_life":HALF_LIFE,"max_days":MAX_DAYS},
+        "rows":rows,"version":PB_VERSION,"half_life":HALF_LIFE,"max_days":MAX_DAYS,
+        "solver":{"PB-Poisson":"analytic","PB-Dixon-Coles":"numeric",
+                  "maxiter":1000,"ftol":1e-9}},
         sort_keys=True,separators=(",",":"),allow_nan=False)
     return dict(models=models, league=league, season=season, cutoff=cutoff,
                 counts=counts, weights=weights, n=len(rows),
