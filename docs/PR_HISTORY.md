@@ -290,3 +290,5 @@ Consulta GitHub de 08-12-2026. 231 PRs únicos, #1–231, sem lacunas de numera�
 - [#251, continuação 16-12](https://github.com/Xaviponline/apostas-bot/commit/b4ea31a047da52d8bf57f275a24b904fd534af21) — testes bot/lab verdes; PB1 falhou instalação socks sem wheel; exceção limitada ao sdist PyPI fixo com SHA256, novo CI por confirmar, sem merge/deploy.
 
 - [#251, resultado CI 16-12](https://github.com/Xaviponline/apostas-bot/actions/runs/49905504599) — instalação PB1 e pip check aprovados, guarda temporal/identidade aprovada, Dixon-Coles não convergiu em 1000 iterações; testes bot/lab aprovados; nenhuma promoção/merge/deploy. AV2 #249 nova janela confirmada nos relatórios OWNER (6/14 XI tardios vs 0/14 cedo); detalhe na memória mestre.
+
+- [#250, execução real 17-12](https://github.com/Xaviponline/apostas-bot/pull/250) — /r3_comparacao confirmado: 89 liquidadas,76 pares, forte sobreconfiança/ranking descritivo; sem alteração modelo. [#251 diagnóstico](https://github.com/Xaviponline/apostas-bot/commit/11ab1ffbeb2a3c70f7a56233da78e265617d62e7) — teste isolado analítico vs numérico mesma amostra; gate original intacto, CI por confirmar, sem merge/deploy.
