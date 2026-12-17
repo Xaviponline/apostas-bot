@@ -165,7 +165,7 @@ def _settle(db,now,sessao,clock):
                 counts["acertos" if win else "falhas modelo"]+=1
     return "📊 R3 — RESULTADOS EXPERIMENTAIS\n"+f"Acertos {counts['acertos']} | Falhas modelo {counts['falhas modelo']} | Anulados {counts['anulados']} | Falhas API {counts['falhas']}\nSem ROI ou valor confirmado."
 
-def run(path,generate,settle,agora=None,sessao=None,clock=None):
+def run(path,generate,settle,agora=None,sessao=None,clock=None,pb_capture=None):
     now=(agora or datetime.now(TZ)).astimezone(TZ)
     clock=clock or (lambda:datetime.now(TZ))
     slot=_slot(now)
@@ -181,8 +181,15 @@ def run(path,generate,settle,agora=None,sessao=None,clock=None):
                 claimed=not complete and db.execute("INSERT OR IGNORE INTO runs VALUES(?,?,'running')",(day,slot)).rowcount
             if claimed:
                 try:
+                    kwargs={}
+                    if pb_capture is not None:
+                        from research_lab.pb_producer import packets_from_frozen
+                        def history_capture(top,histories,cutoff,actual):
+                            packets,excluded=packets_from_frozen(db,top,histories,cutoff,actual)
+                            pb_capture(packets,excluded)
+                        kwargs["history_capture"]=history_capture
                     messages.append(report(now,sessao,clock,
-                        capture=lambda d,top,t:_freeze(db,d,top,t,slot,clock)))
+                        capture=lambda d,top,t:_freeze(db,d,top,t,slot,clock),**kwargs))
                 finally:
                     with db:db.execute("UPDATE runs SET state='partial' WHERE day=? AND slot=? AND state='running'",(day,slot))
         if settle:
