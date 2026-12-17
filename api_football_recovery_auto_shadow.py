@@ -172,7 +172,7 @@ def _settle(db,now,sessao,clock,audit_path=None):
                 logging.warning("SA1 | settlement unavailable; R3 preserved")
     return "📊 R3 — RESULTADOS EXPERIMENTAIS\n"+f"Acertos {counts['acertos']} | Falhas modelo {counts['falhas modelo']} | Anulados {counts['anulados']} | Falhas API {counts['falhas']}\nSem ROI ou valor confirmado."
 
-def run(path,generate,settle,agora=None,sessao=None,clock=None):
+def run(path,generate,settle,agora=None,sessao=None,clock=None,pb_capture=None):
     now=(agora or datetime.now(TZ)).astimezone(TZ)
     clock=clock or (lambda:datetime.now(TZ))
     slot=_slot(now)
@@ -191,6 +191,12 @@ def run(path,generate,settle,agora=None,sessao=None,clock=None):
             if claimed:
                 try:
                     kwargs={}
+                    if pb_capture is not None:
+                        from research_lab.pb_producer import packets_from_frozen
+                        def history_capture(top,histories,cutoff,actual):
+                            packets,excluded=packets_from_frozen(db,top,histories,cutoff,actual)
+                            pb_capture(packets,excluded)
+                        kwargs["history_capture"]=history_capture
                     if enabled(now):
                         kwargs["audit_capture"]=lambda packet:save(audit_path,packet,db,clock())
                     messages.append(report(now,sessao,clock,
