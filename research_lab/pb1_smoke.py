@@ -88,6 +88,38 @@ class PB1Smoke(unittest.TestCase):
                   flush=True)
         # Original end-to-end smoke below is unchanged and remains mandatory.
 
+    def test_handoff_round_trip_and_guards(self):
+        from copy import deepcopy
+        from research_lab.pb_handoff import build_packet, validate_packet, evaluate
+        rows=[dict(r,raw={"secret":"must not leave producer"},casa="ignored")
+              for r in history()]
+        selected=[{"fixture":target(raw={"private":"ignored"}),
+                   "market":"Under 2.5 Golos","r3":.66,"w1":.59,"rank":1}]
+        cap=CUT+timedelta(minutes=1)
+        kwargs=dict(league=39,season=2026,cutoff=CUT,observed=CUT,captured=cap)
+        packet=build_packet(rows,selected,**kwargs)
+        self.assertNotIn("secret",str(packet))
+        self.assertNotIn("private",str(packet))
+        self.assertEqual(len(packet["payload"]["history"]),150)
+        res=evaluate(packet,clock=lambda:cap+timedelta(minutes=1))
+        self.assertEqual(res["input_sha256"],packet["sha256"])
+        rec=res["records"][0]
+        self.assertEqual((rec["event_id"],rec["market"],rec["r3"],rec["w1"]),
+                         (999,"Under 2.5 Golos",.66,.59))
+        self.assertEqual(set(rec["pb"]),set(MODELS))
+        self.assertTrue(all(0<=p<=1 for p in rec["pb"].values()))
+        bad=deepcopy(packet)
+        bad["payload"]["history"][0]["golos_casa"]+=1
+        with self.assertRaises(ValueError):validate_packet(bad,cap)
+        with self.assertRaises(ValueError):validate_packet(packet,CUT)
+        with self.assertRaises(ValueError):validate_packet(packet,CUT+timedelta(hours=3))
+        with self.assertRaises(ValueError):build_packet(rows,selected*2,**kwargs)
+        with self.assertRaises(ValueError):build_packet(rows,[dict(selected[0],w1=float("nan"))],**kwargs)
+        with self.assertRaises(ValueError):build_packet(rows,[dict(selected[0],fixture=target(event_id=1))],**kwargs)
+        with self.assertRaises(ValueError):build_packet(rows,[dict(selected[0],fixture=target(season=2025))],**kwargs)
+        times=iter([cap,CUT+timedelta(hours=3)])
+        with self.assertRaises(ValueError):evaluate(packet,clock=lambda:next(times))
+
     def test_temporal_and_identity_guards(self):
         rows=history()
         future=dict(rows[0],event_id=1000,timestamp=(CUT+timedelta(hours=1)).timestamp())
