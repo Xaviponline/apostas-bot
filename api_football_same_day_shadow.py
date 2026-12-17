@@ -57,7 +57,7 @@ def _priority(key, groups):
     return (PRIORITY.index(key[0]) if key[0] in PRIORITY else len(PRIORITY),
             chave_prioridade(key, groups[key]))
 
-def report(agora=None, sessao=None, clock=None, capture=None):
+def report(agora=None, sessao=None, clock=None, capture=None, audit_capture=None):
     lines = ["🛠️ R2 — RECUPERAÇÃO DO MOTOR DIÁRIO | OWNER SHADOW",
              "🔒 Ensaio de hoje: API-Football + cálculo base Poisson e filtros V1.2.",
              "Sem odds, picks publicadas, snapshots oficiais ou promoção H1/HC."]
@@ -138,6 +138,7 @@ def report(agora=None, sessao=None, clock=None, capture=None):
     model = AnalisadorInteligente(estatisticas=object())
     min_history = (now-timedelta(days=HISTORY_DAYS)).timestamp()
     selected, analysed = [], []
+    audit_analyses = {} if audit_capture is not None else None
     failures, exclusions = Counter(), Counter()
     extra_failures=Counter()
     calls = valid = 0
@@ -198,6 +199,8 @@ def report(agora=None, sessao=None, clock=None, capture=None):
             if a is None:
                 continue
             analysed.append(j)
+            if audit_analyses is not None:
+                audit_analyses[j['event_id']] = a
             # Only the pure V1.2 ranking/filter function; no official instance.
             s = model._melhor_selecao(a)
             if s is not None:
@@ -241,6 +244,16 @@ def report(agora=None, sessao=None, clock=None, capture=None):
         # Callback rechecks the actual clock and writes solely to its own DB.
         saved = capture(day, top, current)
         lines.append(f"🧾 R3: {saved} análises experimentais congeladas.")
+        # Optional research sink only. Never change selection or production capture.
+        # A partial or expired panel cannot be described as a complete audit.
+        if audit_capture is not None and not extra_failures and saved==len(top):
+            try:
+                from api_football_selection_audit import snapshot
+                packet=snapshot(groups,audit_analyses,selected,top,model,now,clock())
+                audit_capture(packet)
+                lines.append("SA1: snapshot experimental entregue ao coletor.")
+            except Exception:
+                lines.append("SA1: snapshot indisponível; R3 preservado.")
         lines.append(f"🧠 W1: {sum('weighted_candidate' in s for s,j in top)}/{len(top)} candidatos calculados | erros isolados {weighted_errors}; sem substituir o R3.")
     if top:
         lines.append("📋 Exemplos de calendário elegível (sem indicação de aposta):")

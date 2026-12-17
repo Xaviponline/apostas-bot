@@ -119,7 +119,7 @@ def _outcome(m,h,a):
             "Over 2.5 Golos":h+a>2,"Under 2.5 Golos":h+a<3,"Under 3.5 Golos":h+a<4,
             "Over 1.5 Golos":h+a>1,"1X (Casa ou Empate)":h>=a,"X2 (Empate ou Fora)":a>=h}[m]
 
-def _settle(db,now,sessao,clock):
+def _settle(db,now,sessao,clock,audit_path=None):
     day=now.date().isoformat()
     days=_old_days(db,now)
     if not days:return ""
@@ -163,6 +163,13 @@ def _settle(db,now,sessao,clock):
                 win=_outcome(r["market"],h,a)
                 db.execute("UPDATE predictions SET state='settled',gh=?,ga=? WHERE id=?",(h,a,r["id"]))
                 counts["acertos" if win else "falhas modelo"]+=1
+        # The R3 result transaction has committed. Research failure cannot undo it.
+        if audit_path is not None:
+            try:
+                from api_football_selection_store import settle as audit_settle
+                audit_settle(audit_path,target,js,current)
+            except Exception:
+                logging.warning("SA1 | settlement unavailable; R3 preserved")
     return "📊 R3 — RESULTADOS EXPERIMENTAIS\n"+f"Acertos {counts['acertos']} | Falhas modelo {counts['falhas modelo']} | Anulados {counts['anulados']} | Falhas API {counts['falhas']}\nSem ROI ou valor confirmado."
 
 def run(path,generate,settle,agora=None,sessao=None,clock=None):
@@ -172,6 +179,8 @@ def run(path,generate,settle,agora=None,sessao=None,clock=None):
     if slot is None:return "ℹ️ R3 fora da janela."
     day=now.date().isoformat()
     sessao=sessao or requests.Session()
+    from api_football_selection_store import archive_path,enabled,save,summary
+    audit_path=archive_path(path)
     with closing(_connect(path,True)) as db:
         messages=[]
         if generate:
@@ -181,12 +190,15 @@ def run(path,generate,settle,agora=None,sessao=None,clock=None):
                 claimed=not complete and db.execute("INSERT OR IGNORE INTO runs VALUES(?,?,'running')",(day,slot)).rowcount
             if claimed:
                 try:
+                    kwargs={}
+                    if enabled(now):
+                        kwargs["audit_capture"]=lambda packet:save(audit_path,packet,db,clock())
                     messages.append(report(now,sessao,clock,
-                        capture=lambda d,top,t:_freeze(db,d,top,t,slot,clock)))
+                        capture=lambda d,top,t:_freeze(db,d,top,t,slot,clock),**kwargs))
                 finally:
                     with db:db.execute("UPDATE runs SET state='partial' WHERE day=? AND slot=? AND state='running'",(day,slot))
         if settle:
-            settled=_settle(db,now,sessao,clock)
+            settled=_settle(db,now,sessao,clock,audit_path=audit_path)
             messages.append(settled)
             if settled and settled.startswith("📊 R3 — RESULTADOS EXPERIMENTAIS"):
                 try:
@@ -201,6 +213,13 @@ def run(path,generate,settle,agora=None,sessao=None,clock=None):
                         messages.append("📐 Comparação pareada disponível no privado: /r3_comparacao")
                 except Exception:
                     logging.warning("AF_R3_COMPARE_SHADOW | comparação local indisponível")
+        if audit_path.is_file():
+            try:
+                audit_summary=summary(audit_path)
+                if len("\n\n".join([*messages,audit_summary]).encode("utf-16-le"))//2<=3800:
+                    messages.append(audit_summary)
+            except Exception:
+                logging.warning("SA1 | summary unavailable")
         return "\n\n".join(x for x in messages if x) or "ℹ️ R3 já reclamado; sem novos pedidos."
 
 def deliver(path,now,send,quote=None):
