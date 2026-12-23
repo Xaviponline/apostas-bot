@@ -108,3 +108,53 @@ class SelectionStoreTests(unittest.TestCase):
                 b.processar_comando(45,"/r3_sa1 extra",user_id=45)
                 self.assertIn("Formato:",b.enviar_mensagem.call_args.args[1])
             self.assertFalse(archive_path(root/"af_r3_recovery_shadow.sqlite3").exists())
+
+
+    def test_selected_market_diagnostic(self):
+        from api_football_sa1_selected import inspect,report,overlap
+        from api_football_selection_store import settle
+        from main_competicoes import BotPremiumDiarioCompeticoes
+        from api_football_same_day_shadow import _fixture
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            path=root/"af_r3_recovery_shadow.sqlite3"
+            self.generate(path)
+            archive=archive_path(path)
+            later=NOW+timedelta(days=1)
+            items=[fixture(1,ko=KO,status="FT",gh=1,ga=0),
+                   fixture(2,ko=KO,status="FT",gh=2,ga=1),
+                   fixture(3,ko=KO,status="FT",gh=1,ga=0),
+                   fixture(4,ko=KO,status="FT",gh=1,ga=0)]
+            fixtures={i:_fixture(item) for i,item in enumerate(items,1)}
+            self.assertEqual(settle(archive,NOW.date().isoformat(),fixtures,later),4)
+            before=archive.read_bytes()
+            data=inspect(archive)
+            m="Under 2.5 Golos"
+            self.assertEqual(len(data["stats"][m,"panel"]),1)
+            self.assertEqual(len(data["stats"][m,"ranked_not_panel"]),1)
+            self.assertEqual(sum(map(len,data["stats"].values())),2)
+            cells,support,w,bs=overlap(data,m)
+            self.assertEqual((cells,support,w),(1,[1,1],1))
+            self.assertAlmostEqual(bs[0],(.66-1)**2)
+            self.assertAlmostEqual(bs[1],.644**2)
+            msg=report(archive)
+            self.assertIn("Comuns 1 | n 1/1 | peso 1",msg)
+            self.assertIn("rejeitados sem escolha excluídos",msg)
+            self.assertLess(len(msg),4096)
+            self.assertEqual(before,archive.read_bytes())
+            b=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
+            b.owner_id=45;b.chat_id=-100123;b.username=None
+            b.enviar_mensagem=Mock()
+            b._h_shadow_path=Mock(return_value=root/"h")
+            with patch("api_football_sa1_selected.report",return_value="local") as run:
+                b.processar_comando(-100123,"/r3_sa1_selecao",user_id=45)
+                run.assert_not_called()
+                b.processar_comando(45,"/r3_sa1_selecao",user_id=45)
+                run.assert_called_once_with(archive)
+                b.processar_comando(45,"/r3_sa1_selecao extra",user_id=45)
+                self.assertIn("Formato:",b.enviar_mensagem.call_args.args[1])
+            self.assertIn("indisponível",report(root/"missing"))
+            with closing(__import__("sqlite3").connect(archive)) as db,db:
+                db.execute("UPDATE events SET markets='{}' WHERE id=1")
+            with self.assertRaises(ValueError):
+                inspect(archive)
