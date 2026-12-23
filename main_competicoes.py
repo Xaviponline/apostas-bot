@@ -2508,6 +2508,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
 
         owner_admin = self._e_owner_admin(chat_id, user_id)
 
+        if comando == "/r3_sa1":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id,"Formato: /r3_sa1.")
+                return
+            from api_football_selection_store import archive_path,report
+            root=self._h_shadow_path()
+            try:
+                resposta=report(archive_path(root.with_name("af_r3_recovery_shadow.sqlite3"))) if root else "Volume indisponível."
+            except Exception:
+                resposta="Arquivo SA1 indisponível. Sem alterações aos modelos."
+            self.enviar_mensagem(chat_id,resposta)
+            return
+
         if comando == "/menu" or comando.startswith("/r3_"):
             if self._owner_menu_private(chat_id, user_id):
                 from owner_menu_shadow import COMMANDS

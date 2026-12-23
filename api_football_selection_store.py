@@ -153,3 +153,34 @@ def summary(path):
         lines.append(f"{label}: FT {c[s,'settled']} | pend {c[s,'pending']} | void {c[s,'void']}")
     lines.append("Só resultados já consultados pelo R3; sem pedidos adicionais, sem promoção.")
     return "\n".join(lines)
+
+
+def report(path):
+    """OWNER descriptive audit: fixed market, distinct selection stages."""
+    from analisador_inteligente import AnalisadorInteligente
+    title="SA1 — diagnóstico por mercado | OWNER SHADOW"
+    m=metrics(path)
+    if m is None:
+        return title+"\nArquivo indisponível. Zero pedidos."
+    lines=[title,
+           f"Rondas {m['rounds']} | jogos com probabilidades e FT {m['scored_events']}/200 | dias {m['scored_days']}/20",
+           "Mesma definição de mercado, jogos distintos por grupo. Não é comparação pareada.",
+           "n | Brier ajustado/bruto | LL ajustado | P/real | gap"]
+    c=m["counts"]
+    lines.append("FT/pend/void: "+"; ".join(
+        f"{label} {c[s,'settled']}/{c[s,'pending']}/{c[s,'void']}"
+        for s,label in zip(STAGES,("Painel","Fora","Rejeitados","Sem análise"))))
+    for market in AnalisadorInteligente.LIMITES:
+        lines.append(market)
+        for stage,label in zip(STAGES[:3],("Painel","Fora","Rejeitados")):
+            s=m["stats"].get((stage,market))
+            if not s:
+                lines.append(f"  {label}: n=0")
+                continue
+            n,adj,raw,ll,p,y=s
+            lines.append(f"  {label}: {n} | {adj/n:.3f}/{raw/n:.3f} | {ll/n:.3f} | {100*p/n:.1f}/{100*y/n:.1f}% | {100*(p-y)/n:+.1f}pp")
+    lines.extend(["Cada evento pode ter vários mercados; não somar n entre mercados.",
+                  "Painel inclui todos os mercados calculados nesses jogos, não só a escolha R3.",
+                  "Sem análise não tem probabilidades; pendentes/void excluídos das métricas.",
+                  "Amostra descritiva, sem causalidade, ROI ou promoção. Zero pedidos."])
+    return "\n".join(lines)

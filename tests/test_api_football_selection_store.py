@@ -7,7 +7,7 @@ from unittest.mock import Mock,patch
 
 from fonte_api_football_shadow import TZ
 from api_football_recovery_auto_shadow import run,_connect
-from api_football_selection_store import archive_path,enabled,metrics,summary
+from api_football_selection_store import archive_path,enabled,metrics,summary,report
 from test_api_football_same_day_shadow import fixture,STATUS
 
 NOW=datetime(2026,12,18,9,tzinfo=TZ)
@@ -64,6 +64,16 @@ class SelectionStoreTests(unittest.TestCase):
             self.assertAlmostEqual(m["stats"]["panel","Under 2.5 Golos"][1],(.66-1)**2)
             self.assertAlmostEqual(m["stats"]["scored_not_selected","Under 2.5 Golos"][1],.508**2)
             self.assertIn("2/200",summary(archive_path(path)))
+            archive=archive_path(path)
+            before=archive.read_bytes()
+            diagnostic=report(archive)
+            self.assertIn("Painel: 1 | 0.116/0.090 |",diagnostic)
+            self.assertIn("Rejeitados: 1 |",diagnostic)
+            self.assertIn("Fora: n=0",diagnostic)
+            self.assertIn("Não é comparação pareada",diagnostic)
+            self.assertIn("2/200",diagnostic)
+            self.assertEqual(before,archive.read_bytes())
+
             with closing(_connect(path)) as db:
                 row=db.execute("SELECT id,state FROM predictions").fetchall()
                 self.assertEqual([tuple(r) for r in row],[(1,"settled")])
@@ -80,3 +90,21 @@ class SelectionStoreTests(unittest.TestCase):
             self.assertIn("R3 preservado",out)
             with closing(_connect(p)) as db:
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM predictions").fetchone()[0],1)
+
+    def test_private_diagnostic_and_missing_archive(self):
+        from main_competicoes import BotPremiumDiarioCompeticoes
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            self.assertIn("indisponível",report(root/"missing"))
+            b=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
+            b.owner_id=45;b.chat_id=-100123;b.username=None
+            b.enviar_mensagem=Mock()
+            b._h_shadow_path=Mock(return_value=root/"h")
+            with patch("api_football_selection_store.report",return_value="local") as run:
+                b.processar_comando(-100123,"/r3_sa1",user_id=45)
+                run.assert_not_called()
+                b.processar_comando(45,"/r3_sa1",user_id=45)
+                run.assert_called_once_with(archive_path(root/"af_r3_recovery_shadow.sqlite3"))
+                b.processar_comando(45,"/r3_sa1 extra",user_id=45)
+                self.assertIn("Formato:",b.enviar_mensagem.call_args.args[1])
+            self.assertFalse(archive_path(root/"af_r3_recovery_shadow.sqlite3").exists())

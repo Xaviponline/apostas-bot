@@ -65,7 +65,12 @@ class ProvaReferenciaShadowTests(unittest.TestCase):
             raw = json.loads(rastreio.path.read_text().strip())
             self.assertEqual(raw["contexto_linha"]["linhas_ref_lado_alvo"], [2.5])
             self.assertNotIn("2.5/over", rastreio.path.read_text())
-            self.assertNotIn("1.78", rastreio.path.read_text())
+            # The real observation timestamp can itself contain "1.78".
+            # Check the semantic price field and the remaining serialized payload.
+            self.assertIsNone(raw["odd_observada"])
+            self.assertEqual(raw["outcome_ref_fonte"], "")
+            payload = {k: v for k, v in raw.items() if k != "observado_em"}
+            self.assertNotIn("1.78", json.dumps(payload))
             detalhe = rastreio.detalhe("Celtic")
             self.assertIn("Linhas explícitas na referência da seleção: 2.5", detalhe)
             self.assertIn("Ref alvo / handicap diferente: 1", detalhe)
