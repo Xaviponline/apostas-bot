@@ -61,3 +61,44 @@ class TargetedReviewTests(unittest.TestCase):
             run.assert_called_once_with(self.root,1)
             b.processar_comando(45,"/api_football_mapa_r4 0",user_id=45)
             self.assertIn("Formato:",b.enviar_mensagem.call_args.args[1])
+
+
+    def test_targeted_support_classification_and_private_command(self):
+        from api_football_m1_r4_review import support,report_support
+        def row(l,h,a):
+            return {"af_liga":str(l),"af_home":str(h),"af_away":str(a)}
+        review=dict(self.review,audit=[
+            (row(39,1,2),"accepted"),
+            (row(39,3,7),"accepted"),
+            (row(39,4,8),"conflict"),
+            (row(39,4,8),"invalid"),
+            (row(39,4,8),"duplicate"),
+            (row(55,5,8),"accepted")])
+        before={p:p.read_bytes() for p in (self.r3,self.q,self.n)}
+        with patch("api_football_m1_r4_review._history",return_value=[]),patch(
+            "api_football_m1_r4_review.analyse",return_value=review):
+            s=support(self.root,NOW)
+            self.assertEqual(s["league_counts"],{"39":3,"40":1})
+            by_key={k:(n,state,c) for k,n,state,c in s["entries"]}
+            self.assertEqual(by_key["39","1"][:2],(2,"elegível"))
+            self.assertEqual(by_key["39","3"][1],"suporte abaixo do gate")
+            self.assertEqual(by_key["39","4"][1],"sem observação apta")
+            self.assertEqual(by_key["39","4"][2]["conflict"],1)
+            self.assertEqual(by_key["39","5"][1],"só outra liga")
+            self.assertEqual(by_key["40","1"][1],"só outra liga")
+            self.assertIn("equipas/contexto AF distintos 7",report_support(self.root,now=NOW))
+            self.assertIn("página 2/2",report_support(self.root,2,NOW))
+        self.assertEqual(before,{p:p.read_bytes() for p in before})
+        with patch("api_football_m1_r4_review._history",return_value=None):
+            self.assertIn("indisponível",report_support(self.root,now=NOW))
+        b=BotPremiumDiarioCompeticoes.__new__(BotPremiumDiarioCompeticoes)
+        b.owner_id=45;b.chat_id=-100123;b.username=None
+        b.enviar_mensagem=Mock()
+        b._h_shadow_path=Mock(return_value=self.root/"h")
+        with patch("api_football_m1_r4_review.report_support",return_value="local") as run:
+            b.processar_comando(-100123,"/api_football_mapa_r4_suporte",user_id=45)
+            run.assert_not_called()
+            b.processar_comando(45,"/api_football_mapa_r4_suporte 2",user_id=45)
+            run.assert_called_once_with(self.root,2)
+            b.processar_comando(45,"/api_football_mapa_r4_suporte 0",user_id=45)
+            self.assertIn("Formato:",b.enviar_mensagem.call_args.args[1])
