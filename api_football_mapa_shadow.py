@@ -203,8 +203,15 @@ def executar_mapa(path,odds,permite,ativar=False,agora=None,sessao=None):
                     after=db.execute("SELECT count(*) FROM observations").fetchone()[0]
                     db.execute("UPDATE runs SET state='complete',af=?,op=?,accepted=?,rejected=? WHERE day=?",
                                (len(jogos),len(fixtures),after-before,rejected,dia))
-                return [f"📆 {alvo} | AF {len(jogos)} | OP {len(fixtures)} | novas observações {after-before}",
+                lines=[f"📆 {alvo} | AF {len(jogos)} | OP {len(fixtures)} | novas observações {after-before}",
                         f"🚫 Candidatos rejeitados adicionalmente por IDs/contexto: {rejected}"]
+                try:
+                    from api_football_r4_catalogue_gaps import capture
+                    if capture(path,jogos,fixtures,stamp,alvo,ids_af,rows):
+                        lines.append("G1: auditoria dirigida recolhida; zero pedidos adicionais.")
+                except Exception:
+                    logging.warning("AF_MAPA_SHADOW | auditoria G1 indisponível; M1 preservado")
+                return lines
             try:
                 result=relatorio_identidade_shadow(odds,permite,agora=now,sessao=sessao,recolher=recolher)
             finally:
