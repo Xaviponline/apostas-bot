@@ -109,12 +109,14 @@ def _valid(r,now):
 def _name(s):
     return " ".join(str(s or "?").split())[:36]
 
-def analyse(rows,now):
+def analyse(rows,now,*,include_audit=False):
     idx=ConflictIndex(rows)
     unique={}
     rejected=Counter()
+    audit=[] if include_audit else None
     for r in sorted(rows,key=lambda x:(str(x.get("day","")),str(x.get("captured","")))):
         if not _valid(r,now):
+            if audit is not None:audit.append((r,"invalid"))
             rejected["fora da janela/contexto ou dados insuficientes"]+=1
             continue
         a,o,l,t,h,f,oh,of=(_id(r[k]) for k in
@@ -123,12 +125,15 @@ def analyse(rows,now):
         if (idx.event_conflict(a,o) or idx.league_conflict(l,t)
                 or idx._contradicts(idx.identities,(a,o),(l,t,h,f,oh,of,cat))
                 or any(idx.team_conflict(scope,x,y) for x,y in ((h,oh),(f,of)))):
+            if audit is not None:audit.append((r,"conflict"))
             rejected["conflito de identidade"]+=1
             continue
         if (a,o) in unique:
+            if audit is not None:audit.append((r,"duplicate"))
             rejected["evento já observado"]+=1
             continue
         unique[a,o]=r
+        if audit is not None:audit.append((r,"accepted"))
     leagues=defaultdict(list);teams=defaultdict(list)
     for (a,o),r in unique.items():
         l,t=_id(r["af_liga"]),_id(r["op_liga"])
@@ -152,8 +157,10 @@ def analyse(rows,now):
             team_review.append((k,len(entries),days,an,on))
     league_review=sorted(eligible.items(),key=lambda x:(-x[1][0],x[0]))
     team_review.sort(key=lambda x:(-x[1],x[0]))
-    return {"unique":len(unique),"rejected":rejected,"leagues":league_review,
+    result={"unique":len(unique),"rejected":rejected,"leagues":league_review,
             "teams":team_review,"conflicts":list(idx.conflicts())}
+    if audit is not None:result["audit"]=audit
+    return result
 
 def report(path,view="resumo",page=1,now=None):
     # Local import avoids M1 module import cycles. _history is bounded/read-only.
