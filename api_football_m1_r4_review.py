@@ -104,10 +104,12 @@ def support(root,now):
     if s is None:return None
     targets=Counter()
     leagues=Counter()
+    league_names={}
     eligible=set()
     for p,reasons,state,home,away in s["results"]:
         l=_id(p["liga"])
-        leagues[(l,_short(p["league"],42))]+=1
+        leagues[l]+=1
+        league_names.setdefault(l,_short(p["league"],42))
         for side,scopes in (("home",home),("away",away)):
             a=_id(p[side])
             targets[l,a]+=1
@@ -137,7 +139,7 @@ def support(root,now):
         counts[state]+=1
         entries.append((key,n,state,c))
     entries.sort(key=lambda x:(-x[1],x[0]))
-    return dict(s,entries=entries,counts=counts,league_counts=leagues)
+    return dict(s,entries=entries,counts=counts,league_counts=leagues,league_names=league_names)
 
 def report_support(root,page=1,now=None):
     s=support(root,now or datetime.now(TZ))
@@ -149,8 +151,8 @@ def report_support(root,page=1,now=None):
            f"Falhas com R3 {len(s['results'])} | sem R3 {s['missing']} | equipas/contexto AF distintos {len(entries)}",
            "Estados: "+(" | ".join(f"{k}: {v}" for k,v in sorted(s["counts"].items())) or "sem registos"),
            "Ligas mais frequentes (falhas):"]
-    for (l,name),n in s["league_counts"].most_common(6):
-        lines.append(f"• AF {l} {name}: {n}")
+    for l,n in s["league_counts"].most_common(6):
+        lines.append(f"• AF {l} {s['league_names'][l]}: {n}")
     lines.append(f"Equipas por recorrência — página {page}/{pages}")
     for (l,a),n,state,c in entries[(page-1)*PAGE_SIZE:page*PAGE_SIZE]:
         lines.append(f"• AF {l}/{a} | {n} falhas | {state}")
