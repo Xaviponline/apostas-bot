@@ -92,3 +92,17 @@ class M1ReviewTests(unittest.TestCase):
         self.assertIn("M1-R — REVISÃO",b.enviar_mensagem.call_args.args[1])
         b.processar_comando(45,"/api_football_mapa_revisao ligas -1",user_id=45)
         self.assertIn("Página inválida",b.enviar_mensagem.call_args.args[1])
+
+
+    def test_opt_in_audit_preserves_decisions(self):
+        rr=self.rows()
+        rows=rr+[rr[0],dict(rr[0],captured=self.now.isoformat())]
+        plain=analyse(rows,self.now)
+        enriched=analyse(rows,self.now,include_audit=True)
+        audit=enriched.pop("audit")
+        self.assertEqual(plain,enriched)
+        self.assertEqual(Counter(status for _,status in audit),
+                         Counter(accepted=6,duplicate=1,invalid=1))
+        conflict=dict(rr[0],af="777",op="other",op_home="different")
+        self.assertTrue(any(status=="conflict" for _,status in
+                            analyse(rr+[conflict],self.now,include_audit=True)["audit"]))
