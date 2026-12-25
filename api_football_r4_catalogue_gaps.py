@@ -49,7 +49,7 @@ def classify(jogos,fixtures,stamp,alvo,ids_af,safe_rows,targets):
         for t in _tokens(i.get("participant1Name") or ""):home[t].add(n)
         for t in _tokens(i.get("participant2Name") or ""):away[t].add(n)
     safe={str(row[0]):row for row in safe_rows}
-    seen=set()
+    seen={}
     present=set()
     records=[]
     for j in jogos:
@@ -58,8 +58,9 @@ def classify(jogos,fixtures,stamp,alvo,ids_af,safe_rows,targets):
         a=str(j["event_id"])
         keys={(l,str(j["casa_id"])),(l,str(j["fora_id"]))}&targets
         present.update(keys)
-        if a in seen:continue
-        seen.add(a)
+        if a in seen:
+            if keys:seen[a]["target"]=True
+            continue
         if not _id(j["event_id"]) or ids_af[j["event_id"]]!=1:
             state=STATES[2]
         elif a in safe:
@@ -83,7 +84,9 @@ def classify(jogos,fixtures,stamp,alvo,ids_af,safe_rows,targets):
                 if any(plausible(n) for n in h&f):state=STATES[6]
                 elif any(plausible(n) for n in h|f):state=STATES[7]
                 else:state=STATES[8]
-        records.append({"id":a,"liga":l,"target":bool(keys),"state":state})
+        record={"id":a,"liga":l,"target":bool(keys),"state":state}
+        records.append(record)
+        seen[a]=record
     return {"targets":len(targets),"present":len(present),"records":records}
 
 def capture(m1_path,jogos,fixtures,stamp,alvo,ids_af,safe_rows,now=None):
