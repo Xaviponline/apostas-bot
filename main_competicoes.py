@@ -3167,6 +3167,21 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id,resposta)
             return
 
+        if comando == "/api_football_mapa_r4_catalogo":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            if argumentos.strip():
+                self.enviar_mensagem(chat_id,"Formato: /api_football_mapa_r4_catalogo.")
+                return
+            from api_football_r4_catalogue_gaps import report
+            root=self._h_shadow_path()
+            try:
+                resposta=report(root.with_name("af_mapa_shadow.sqlite3")) if root else "Volume indisponível."
+            except Exception:
+                resposta="Arquivo G1 indisponível. Sem alterações aos modelos."
+            self.enviar_mensagem(chat_id,resposta)
+            return
+
         if comando == "/api_football_mapa_r4_suporte":
             if not self._owner_menu_private(chat_id,user_id):
                 return
