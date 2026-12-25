@@ -3167,6 +3167,25 @@ class BotPremiumDiarioCompeticoes(BotPremiumDiarioDiagnostico):
             self.enviar_mensagem(chat_id,resposta)
             return
 
+        if comando == "/api_football_mapa_r4_suporte":
+            if not self._owner_menu_private(chat_id,user_id):
+                return
+            try:
+                parts=argumentos.strip().split()
+                page=int(parts[0]) if parts else 1
+                if len(parts)>1 or not 1<=page<=6000:raise ValueError("invalid page")
+            except ValueError:
+                self.enviar_mensagem(chat_id,"Formato: /api_football_mapa_r4_suporte [página].")
+                return
+            from api_football_m1_r4_review import report_support
+            root=self._h_shadow_path()
+            try:
+                resposta=report_support(root.parent,page) if root else "Volume indisponível."
+            except Exception:
+                resposta="Suporte M1-R/R4 indisponível. Sem alterações aos modelos."
+            self.enviar_mensagem(chat_id,resposta)
+            return
+
         if comando == "/api_football_mapa_r4":
             if not self._owner_menu_private(chat_id,user_id):
                 return
