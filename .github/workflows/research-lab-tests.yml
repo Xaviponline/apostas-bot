@@ -7,6 +7,8 @@ on:
       - "research_lab/**"
       - "research_export.py"
       - "requirements-lab.txt"
+      - "requirements-pb1.txt"
+      - "requirements-pb1-build.txt"
       - ".github/workflows/research-lab-tests.yml"
   push:
     branches: [main]
@@ -14,6 +16,8 @@ on:
       - "research_lab/**"
       - "research_export.py"
       - "requirements-lab.txt"
+      - "requirements-pb1.txt"
+      - "requirements-pb1-build.txt"
       - ".github/workflows/research-lab-tests.yml"
 
 jobs:
@@ -34,3 +38,32 @@ jobs:
         run: python -m pip check
       - name: Run Research Lab tests
         run: python -m unittest discover -s research_lab/tests -p 'test_*.py' -v
+
+  pb1-smoke:
+    if: github.event_name == 'pull_request' && github.head_ref == 'pb1-transport-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install hash-locked PB1 in isolated temporary venv
+        run: |
+          python -m venv "$RUNNER_TEMP/pb1"
+          "$RUNNER_TEMP/pb1/bin/python" -m pip install --require-hashes --only-binary=:all: -r requirements-pb1-build.txt
+          # socks is the sole source artifact and uses the locked build backend.
+          "$RUNNER_TEMP/pb1/bin/python" -m pip install --no-cache-dir --require-hashes --only-binary=:all: --no-binary=socks --no-build-isolation -r requirements-pb1.txt
+          "$RUNNER_TEMP/pb1/bin/python" -m pip check
+          "$RUNNER_TEMP/pb1/bin/python" -m pip freeze
+      - name: Synthetic PB1 smoke without provider calls
+        run: |
+          "$RUNNER_TEMP/pb1/bin/python" -m research_lab.pb1_smoke
