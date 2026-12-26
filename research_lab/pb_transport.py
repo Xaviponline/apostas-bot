@@ -66,7 +66,7 @@ def private_url(url):
             u.username is not None or u.password is not None or u.path not in ("","/") or
             u.query or u.fragment or (u.port is not None and not 1<=u.port<=65535)):
         raise ValueError("PB1 private Railway URL required")
-    return url.rstrip("/")
+    return f"{u.scheme}://{u.hostname}"+(f":{u.port}" if u.port is not None else "")
 
 class PBClient:
     def __init__(self,url,token,session=None):
