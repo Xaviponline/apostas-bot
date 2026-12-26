@@ -108,7 +108,15 @@ def capture(m1_path,jogos,fixtures,stamp,alvo,ids_af,safe_rows,now=None):
     with closing(sqlite3.connect(str(archive_path(m1_path)),timeout=1)) as db,db:
         db.execute("CREATE TABLE IF NOT EXISTS rounds(day TEXT PRIMARY KEY,payload TEXT NOT NULL)")
         cur=db.execute("INSERT OR IGNORE INTO rounds VALUES(?,?)",(alvo.isoformat(),raw))
-        return cur.rowcount==1
+        inserted=cur.rowcount==1
+    if inserted:
+        try:
+            from api_football_r4_candidate_evidence import capture as capture_g2
+            capture_g2(m1_path,jogos,fixtures,stamp,alvo,ids_af,safe_rows,payload,s["audit"],now)
+        except Exception:
+            import logging
+            logging.warning("AF_MAPA_SHADOW | auditoria G2 indisponível; G1 preservado")
+    return inserted
 
 def report(m1_path):
     path=archive_path(m1_path)
