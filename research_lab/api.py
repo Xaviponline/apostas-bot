@@ -6,7 +6,8 @@ import os
 import threading
 from typing import Any
 
-from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 import uvicorn
 
 from . import LAB_VERSION
@@ -97,6 +98,57 @@ def run_latest(
         raise HTTPException(status_code=404, detail="Ainda não existe dataset.")
     background_tasks.add_task(_executar_e_guardar, payload)
     return {"accepted": True, "analysis": "scheduled"}
+
+
+@app.post("/pb1/evaluate")
+async def pb1_evaluate(request: Request, authorization: str | None = Header(default=None)):
+    """Dormant, bounded pilot endpoint, separate from /ingest and /run."""
+    _auth(authorization)
+    if os.getenv("PB1_TRANSPORT_ENABLED")!="1":
+        raise HTTPException(status_code=503,detail="PB1 inactive")
+    from datetime import date
+    from pathlib import Path
+    from .pb_transport import decode,MAX_ENVELOPE
+    from .pb_service import execute,ClaimRejected
+    python=os.getenv("PB1_WORKER_PYTHON") or ""
+    archive=os.getenv("PB1_ARCHIVE_PATH") or ""
+    try:
+        start=date.fromisoformat(os.getenv("PB1_START") or "")
+        end=date.fromisoformat(os.getenv("PB1_END") or "")
+        # Explicit paths and window; no accidental activation using /tmp.
+        if not Path(python).is_absolute() or not Path(archive).is_absolute() or not Path(archive).parent.is_dir():
+            raise ValueError("configuration")
+    except (ValueError,TypeError):
+        raise HTTPException(status_code=503,detail="PB1 unconfigured") from None
+    if request.headers.get("content-type","").split(";")[0].strip().lower()!="application/json":
+        raise HTTPException(status_code=415,detail="PB1 requires JSON")
+    raw=bytearray()
+    async for chunk in request.stream():
+        if len(raw)+len(chunk)>MAX_ENVELOPE:
+            raise HTTPException(status_code=413,detail="PB1 payload too large")
+        raw.extend(chunk)
+    try:
+        packet=decode(bytes(raw),MAX_ENVELOPE)
+    except (ValueError,TypeError):
+        raise HTTPException(status_code=422,detail="PB1 invalid JSON") from None
+
+    def process():
+        # Never fit concurrently with the normal Lab experiment.
+        if not _run_lock.acquire(blocking=False):
+            raise HTTPException(status_code=409,detail="Lab busy")
+        try:
+            return execute(packet,archive,python,start,end)
+        except ClaimRejected:
+            raise HTTPException(status_code=409,detail="PB1 claim rejected") from None
+        except (ValueError,TypeError,KeyError,OverflowError,AttributeError):
+            raise HTTPException(status_code=422,detail="PB1 invalid or unsupported packet") from None
+        except Exception:
+            logging.warning("PB1 | isolated execution unavailable")
+            raise HTTPException(status_code=503,detail="PB1 worker unavailable") from None
+        finally:
+            _run_lock.release()
+
+    return await run_in_threadpool(process)
 
 
 @app.get("/status")
