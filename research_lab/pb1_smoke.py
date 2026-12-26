@@ -120,6 +120,31 @@ class PB1Smoke(unittest.TestCase):
         times=iter([cap,CUT+timedelta(hours=3)])
         with self.assertRaises(ValueError):evaluate(packet,clock=lambda:next(times))
 
+    def test_real_isolated_worker(self):
+        import sys
+        import resource
+        from time import monotonic
+        from research_lab.pb_handoff import build_packet
+        from research_lab.pb_worker import run_worker
+        now=datetime.now(TZ)
+        end=now.replace(hour=23,minute=59,second=59,microsecond=0)
+        ko=min(now+timedelta(hours=3),end)
+        if ko-now<timedelta(minutes=17):
+            self.skipTest("same-day 15-minute window too close to midnight")
+        shift=now.replace(hour=9,minute=0,second=0,microsecond=0)-CUT
+        rows=[dict(r,timestamp=r["timestamp"]+shift.total_seconds()) for r in history()]
+        selected=[{"fixture":target(timestamp=ko.timestamp()),
+                   "market":"Under 2.5 Golos","r3":.66,"w1":.59,"rank":1}]
+        packet=build_packet(rows,selected,league=39,season=2026,
+                            cutoff=now,observed=now,captured=now)
+        started=monotonic()
+        result=run_worker(packet,sys.executable)
+        self.assertEqual(result["input_sha256"],packet["sha256"])
+        self.assertEqual(set(result["records"][0]["pb"]),set(MODELS))
+        print("PB1 isolated synthetic worker wall seconds",round(monotonic()-started,3),
+              "child peak RSS KiB (platform Linux)",resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
+              flush=True)
+
     def test_temporal_and_identity_guards(self):
         rows=history()
         future=dict(rows[0],event_id=1000,timestamp=(CUT+timedelta(hours=1)).timestamp())
