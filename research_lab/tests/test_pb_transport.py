@@ -6,7 +6,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock,patch
+from unittest.mock import Mock,MagicMock,patch
 
 from research_lab.pb_reference import TZ,MODELS
 from research_lab.pb_handoff import build_packet,SCHEMA
@@ -46,7 +46,7 @@ class PBTransportTests(unittest.TestCase):
             with self.assertRaises(ValueError):private_url(url)
         with self.assertRaises(ValueError):decode(b'{"x":1,"x":2}',100)
         with self.assertRaises(ValueError):decode(b'{"x":NaN}',100)
-        session=Mock()
+        session=MagicMock()
         response=session.post.return_value.__enter__.return_value
         response.status_code=200;response.iter_content.return_value=[encode(res,MAX_REPLY)]
         c=PBClient("http://research-lab.railway.internal:8000","fake",session)
